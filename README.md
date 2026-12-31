@@ -1,5 +1,7 @@
 # Perfect Thief
 
+**[Play it here](https://blood-arcade.vercel.app/perfect-thief/index.html)**. It is one of the games in the [Blood Arcade](https://github.com/CodeLawd/blood-arcade).
+
 A small browser game. You are a raccoon, and you want the diamond. Sneak past the guards, take it
 and get back out. The museum only moves when you do, so take your time.
 
