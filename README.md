@@ -1,10 +1,12 @@
 # Blood Arcade
 
+**[Play it here](https://blood-arcade.vercel.app/)**.
+
 A lobby for three small browser games whose rules are written in [Blood](https://github.com/anomalyco/blood):
 
-- **Perfect Thief**: steal the diamond without getting caught.
-- **Me, Myself and I**: rob a vault with your past selves.
-- **Connect 4**: beat a very smug robot.
+- **[Perfect Thief](https://github.com/CodeLawd/perfect-thief)**: steal the diamond without getting caught.
+- **[Me, Myself and I](https://github.com/CodeLawd/me-myself-and-i)**: rob a vault with your past selves.
+- **[Connect 4](https://github.com/CodeLawd/four-in-a-row)**: beat a very smug robot.
 
 Pick a game in the lobby. The round arrow at the top of every game brings you back.
 
