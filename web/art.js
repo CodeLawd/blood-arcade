@@ -53,7 +53,7 @@ const Art = {
     this.box(ctx, INK, .03, -.12 - Math.max(0, swing), .14, .13, .05)
 
     ctx.save()
-    ctx.translate(0, -bob - (mood === 'happy' ? .06 : 0))
+    ctx.translate(0, -bob - (mood === 'shocked' ? .06 : 0))
     this.box(ctx, '#2f6df0', -.24, -.44, .48, .36, .14, .035)
     if (facing !== 0) {
       this.oval(ctx, '#ffd23f', -.1 + lookX * .05, -.31, .045)
@@ -79,7 +79,7 @@ const Art = {
       this.oval(ctx, '#ffd23f', lookX * .1, -.72, .04)
     }
 
-    if (mood === 'happy') {
+    if (mood === 'shocked') {
       this.shape(ctx, null, () => {
         ctx.moveTo(-.22, -.38)
         ctx.lineTo(-.36, -.62)
@@ -120,7 +120,7 @@ const Art = {
     ctx.restore()
   },
 
-  // A door frame is always drawn; `locked` puts the door in it.
+  // A doorway; `locked` puts the door in it.
   frame(ctx, across, locked) {
     if (!locked) {
       ctx.save()
@@ -143,11 +143,11 @@ const Art = {
     this.box(ctx, INK, -.015, -.1, .03, .08)
   },
 
-  diamond(ctx, time = 0) {
+  diamond(ctx, time = 0, color = '#7df3ff') {
     const float = Math.sin(time * 2.4) * .03
     ctx.save()
     ctx.translate(0, -.42 + float)
-    this.shape(ctx, '#7df3ff', () => {
+    this.shape(ctx, color, () => {
       ctx.moveTo(-.2, -.06)
       ctx.lineTo(-.11, -.18)
       ctx.lineTo(.11, -.18)
@@ -155,7 +155,7 @@ const Art = {
       ctx.lineTo(0, .18)
       ctx.closePath()
     }, .035)
-    this.shape(ctx, '#d9fcff', () => {
+    this.shape(ctx, '#ffffffb0', () => {
       ctx.moveTo(-.08, -.06)
       ctx.lineTo(0, -.18)
       ctx.lineTo(.08, -.06)
@@ -186,9 +186,103 @@ const Art = {
     this.box(ctx, '#e0486f', -.32, -.27, .64, .13, .06, .035)
   },
 
+  // Out for the count, or just asleep on the job.
+  sleeper(ctx, { variant = 0, time = 0, bonked = false }) {
+    ctx.save()
+    ctx.translate(.3, -.02)
+    ctx.rotate(-Math.PI / 2)
+    this.guard(ctx, { facing: 0, variant })
+    ctx.restore()
+    for (const i of [0, 1, 2]) {
+      if (bonked) {
+        const angle = time * 4 + i * 2.1
+        this.star(ctx, -.28 + Math.cos(angle) * .24, -.5 + Math.sin(angle) * .08, .1, '#ffd23f')
+      } else {
+        const rise = (time * .5 + i / 3) % 1
+        ctx.save()
+        ctx.globalAlpha *= 1 - rise
+        ctx.font = `900 ${.16 + rise * .12}px system-ui, sans-serif`
+        ctx.fillStyle = '#fff'
+        ctx.fillText('z', -.2 + rise * .22, -.42 - rise * .4)
+        ctx.restore()
+      }
+    }
+  },
+
+  // Drawn after whoever hides in it, so that only the eyes show.
+  plant(ctx, hidden, time = 0) {
+    this.shadow(ctx, .3)
+    const sway = Math.sin(time * 1.6) * .02 + (hidden ? Math.sin(time * 14) * .008 : 0)
+    for (const [x, y, size, color] of [
+      [-.2, -.42, .2, '#2c8a4b'], [.2, -.42, .2, '#2c8a4b'], [0, -.62, .24, '#37a85c'],
+      [-.12, -.38, .19, '#4cc274'], [.13, -.38, .19, '#4cc274'],
+    ]) this.oval(ctx, color, x + sway * (-y * 3), y, size, undefined, .03)
+    if (hidden) {
+      this.box(ctx, '#2b2540', -.17, -.55, .34, .14, .07)
+      this.eyes(ctx, 0, -.48, .08, .05, [Math.sin(time * 2), 0])
+    }
+    this.shape(ctx, '#c9683c', () => {
+      ctx.moveTo(-.2, -.24)
+      ctx.lineTo(.2, -.24)
+      ctx.lineTo(.14, .02)
+      ctx.lineTo(-.14, .02)
+      ctx.closePath()
+    }, .035)
+    this.box(ctx, '#e08150', -.23, -.29, .46, .09, .03, .035)
+  },
+
+  key(ctx, time = 0) {
+    this.shadow(ctx, .16)
+    ctx.save()
+    ctx.translate(0, -.36 + Math.sin(time * 3) * .04)
+    ctx.rotate(.5)
+    this.shape(ctx, null, () => ctx.arc(-.1, 0, .09, 0, Math.PI * 2), .13, INK)
+    this.shape(ctx, null, () => { ctx.moveTo(0, 0); ctx.lineTo(.22, 0); ctx.lineTo(.22, .09); ctx.moveTo(.13, 0); ctx.lineTo(.13, .07) }, .12, INK)
+    this.shape(ctx, null, () => ctx.arc(-.1, 0, .09, 0, Math.PI * 2), .06, '#ffd23f')
+    this.shape(ctx, null, () => { ctx.moveTo(0, 0); ctx.lineTo(.22, 0); ctx.lineTo(.22, .09); ctx.moveTo(.13, 0); ctx.lineTo(.13, .07) }, .06, '#ffd23f')
+    ctx.restore()
+  },
+
+  pan(ctx, time = 0, tilt = -.6) {
+    ctx.save()
+    ctx.translate(0, -.34 + Math.sin(time * 3 + 1) * .04)
+    ctx.rotate(tilt)
+    this.box(ctx, '#c9683c', .14, -.035, .28, .07, .03, .03)
+    this.oval(ctx, '#4b4668', -.02, 0, .19, .19, .035)
+    this.oval(ctx, '#2b2540', -.02, 0, .13)
+    this.oval(ctx, '#8c86b3', -.07, -.05, .03)
+    ctx.restore()
+  },
+
+  // The power button. `left` is how many steps the lights stay out.
+  button(ctx, left) {
+    this.box(ctx, '#4b4668', -.3, -.22, .6, .34, .08, .035)
+    this.box(ctx, left ? '#7a2440' : '#ff5470', -.18, left ? -.24 : -.33, .36, left ? .12 : .2, .07, .035)
+    if (!left) this.box(ctx, '#ff9db0', -.12, -.3, .16, .05, .02)
+  },
+
+  laser(ctx, flat, live, warn, time) {
+    ctx.save()
+    if (!flat) ctx.rotate(Math.PI / 2)
+    if (live) {
+      const glow = .1 + Math.sin(time * 20) * .02
+      for (const y of [-.2, .02, .24]) {
+        this.box(ctx, '#ff547055', -.5, y - glow, 1, glow * 2)
+        this.box(ctx, '#ffd9df', -.5, y - .02, 1, .04)
+      }
+    } else {
+      ctx.globalAlpha *= warn ? .55 + Math.sin(time * 18) * .4 : .35
+      ctx.setLineDash([.06, .1])
+      for (const y of [-.2, .02, .24]) {
+        this.shape(ctx, null, () => { ctx.moveTo(-.5, y); ctx.lineTo(.5, y) }, .035, '#ff5470')
+      }
+    }
+    ctx.restore()
+  },
+
   // The perfect thief is a raccoon: nature already gave it the mask.
-  // mood: 'sneak', 'smug' or 'sad'. `flip` faces it left.
-  thief(ctx, { stride = 0, loot = false, mood = 'sneak', flip = false, look = [.6, 0], time = 0 }) {
+  // mood: 'sneak', 'smug' or 'sad'. `flip` faces it left. `loot` is the diamond's colour, if held.
+  thief(ctx, { stride = 0, loot = null, pan = false, mood = 'sneak', flip = false, look = [.6, 0], time = 0 }) {
     const hop = Math.abs(Math.sin(stride * Math.PI)) * .09
     const swing = Math.sin(stride * Math.PI * 2) * .06
     this.shadow(ctx, .28)
@@ -246,7 +340,14 @@ const Art = {
     if (loot) {
       ctx.save()
       ctx.translate(0, .16 - hop)
-      this.diamond(ctx, time)
+      this.diamond(ctx, time, loot)
+      ctx.restore()
+    }
+    if (pan) {
+      ctx.save()
+      ctx.translate(flip ? -.26 : .26, -.12 - hop)
+      ctx.scale(flip ? -.8 : .8, .8)
+      this.pan(ctx, time, -1.1)
       ctx.restore()
     }
   },
@@ -274,12 +375,6 @@ const Art = {
     this.oval(ctx, '#fff', -.08, -.415, .035)
     this.oval(ctx, '#fff', .1, -.415, .035)
     ctx.restore()
-  },
-
-  piece(ctx, kind, options) {
-    if (kind === GUARD) this.guard(ctx, options)
-    if (kind === CAMERA) this.camera(ctx, options)
-    if (kind === DOOR) this.door(ctx)
   },
 
   // Little framed pictures for the walls.

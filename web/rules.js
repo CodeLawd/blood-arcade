@@ -1,13 +1,10 @@
-// Talks to the Blood module. Every rule, search and win check happens in there; see main.blood.
-//
-// A piece here is { kind, tile, facing }. Tiles count row by row from the top left. Facing is
-// 0 up, 1 right, 2 down, 3 left. The night runs in beats, and staff repeat themselves every six.
+// Talks to the Blood module. Every rule and the search for a perfect heist happen in there; see
+// main.blood. The thief is a list of eight words that this side reads but never works out itself.
 
-const GUARD = 1
-const CAMERA = 2
-const DOOR = 3
-const BEATS = 6
-const LEVELS = 5
+const LEVELS = 6
+const WAIT = 4
+const [GUARD, LOOKOUT, SLEEPER, CAMERA] = [1, 2, 3, 4]
+const [BLOCKED, FINE, CAUGHT, AWAY] = [0, 1, 2, 3]
 
 const Rules = {
   async load() {
@@ -17,86 +14,68 @@ const Rules = {
     this.wasm.__wasm_call_ctors?.()
   },
 
-  // Calls an export, passing pieces in and reading words out through Wasm memory.
-  call(name, level, pieces, room = 0) {
+  // Calls an export. A list in `inputs` is passed through Wasm memory; the answer is read back
+  // from there too, as at most `room` words.
+  call(name, room, ...inputs) {
     const { wasm } = this
-    const input = wasm.blood_alloc(256, 16) >>> 0
-    const output = room && wasm.blood_alloc(room * 4, 16) >>> 0
-    const args = [level]
-    if (pieces) {
-      new Uint32Array(wasm.memory.buffer, input, 64).set(pieces.map(pack))
-      args.push(input, pieces.length)
+    const buffers = []
+    const reserve = words => {
+      const at = wasm.blood_alloc(words * 4, 16) >>> 0
+      buffers.push([at, words * 4])
+      return at
     }
-    if (room) args.push(output, room)
-    const answer = wasm[name](...args) >>> 0
+    const args = inputs.flatMap(input => {
+      if (!Array.isArray(input)) return [input]
+      const at = reserve(input.length)
+      new Uint32Array(wasm.memory.buffer, at, input.length).set(input)
+      return [at, input.length]
+    })
+    const output = reserve(room)
+    const count = wasm[name](...args, output, room) >>> 0
     // Memory may have grown during the call, so look at it afresh.
-    const words = room ? [...new Uint32Array(wasm.memory.buffer, output, answer)] : answer
-    wasm.blood_free(input, 256)
-    if (room) wasm.blood_free(output, room * 4)
+    const words = [...new Uint32Array(wasm.memory.buffer, output, count)]
+    for (const [at, size] of buffers) wasm.blood_free(at, size)
     return words
   },
 
-  museum(level) {
-    const words = this.call('pt_museum', level, null, 16)
-    const [width, height, guards, cameras, doors, fewest, diamond] = words
+  place(level) {
+    const [width, height, count, ...rest] = this.call('pt_place', 256, level)
     return {
-      width, height, fewest, diamond,
-      budget: { [GUARD]: guards, [CAMERA]: cameras, [DOOR]: doors },
-      open: tilesIn(words[7], words[8]),
-      entrances: tilesIn(words[9], words[10]),
-      frames: tilesIn(words[11], words[12]),
+      width, height,
+      kinds: rest.slice(0, count),
+      marks: rest.slice(count).map(code => String.fromCharCode(code)),
     }
   },
 
-  fits(level, pieces) {
-    return pieces.length <= 64 && this.call('pt_fits', level, pieces) === 1
+  start(level) {
+    return this.call('pt_start', 16, level)
   },
 
-  answer(level) {
-    return this.call('pt_answer', level, null, 16).map(unpack)
+  // What one step does: { outcome, by, thief }. `by` is the watcher who caught it, or -1.
+  step(level, thief, choice) {
+    const [outcome, by, ...after] = this.call('pt_step', 16, level, thief, choice)
+    return { outcome, by: by - 1, thief: after }
   },
 
-  // For each piece, for each beat: where it is, which way it faces and the tiles it lights.
-  watch(level, pieces) {
-    const words = this.call('pt_watch', level, pieces, 1024)
-    const at = i => ({ tile: words[i], facing: words[i + 1], lit: [...tilesIn(words[i + 2], words[i + 3])] })
-    return pieces.map((_, p) => Array.from({ length: BEATS }, (_, beat) => at((p * BEATS + beat) * 4)))
+  // Each watcher as { awake, tile, facing, reach }, now or one beat later.
+  look(level, thief, later = false) {
+    const words = this.call('pt_look', 64, level, thief, later ? 1 : 0)
+    return Array.from({ length: words.length / 4 }, (_, i) => {
+      const [awake, tile, facing, reach] = words.slice(i * 4)
+      return { awake: awake === 1, tile, facing, reach }
+    })
   },
 
-  // Runs the search. See pt_night in main.blood for what each list means.
-  night(level, pieces) {
-    const words = this.call('pt_night', level, pieces, 16384)
-    if (!words.length) throw new Error('The search gave no answer')
-    const [verdict, route, reached, caught] = words
-    const moments = words.slice(4).map(word => ({
-      tile: word & 63,
-      from: (word >> 6) & 63,
-      loot: ((word >> 12) & 1) === 1,
-      seen: ((word >> 13) & 1) === 1,
-      beat: word >>> 16,
-    }))
-    return {
-      secure: verdict === 1,
-      route: moments.slice(0, route),
-      reached: moments.slice(route, route + reached),
-      caught: moments.slice(route + reached, route + reached + caught),
-    }
+  // The shortest way to finish from here as a list of steps, or null when there is provably none.
+  advise(level, thief) {
+    const [verdict, ...steps] = this.call('pt_advise', 1024, level, thief)
+    if (!verdict) throw new Error('The search gave no answer')
+    return verdict === 1 ? steps : null
   },
 }
 
-function pack({ kind, tile, facing }) {
-  return kind | (tile << 4) | (facing << 12)
-}
-
-function unpack(word) {
-  return { kind: word & 15, tile: (word >> 4) & 255, facing: word >> 12 }
-}
-
-function tilesIn(low, high) {
-  const tiles = new Set()
-  for (let tile = 0; tile < 64; tile++) {
-    const half = tile < 32 ? low : high
-    if ((half >>> (tile % 32)) & 1) tiles.add(tile)
-  }
-  return tiles
+// Names for the eight words.
+function read(thief) {
+  const [tile, beat, loot, key, pan, panGone, outage, cold] = thief
+  return { tile, beat, loot: !!loot, key: !!key, pan: !!pan, panGone: !!panGone, outage, cold }
 }

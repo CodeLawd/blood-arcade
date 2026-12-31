@@ -1,53 +1,65 @@
 namespace perfect_thief
 
-/// A five by three room with a wall in the middle of the top row, for looking at beats and light.
-priv fn room() -> Museum {
-    Museum {
-        width: 5, height: 3, open: 0b11111_11111_11011, entrances: bit(14), frames: bit(6), diamond: 9,
-        guards: 4, cameras: 4, doors: 4, fewest: 0,
+/// The tile and facing of a plan's only watcher on every beat of a round.
+priv fn round(plan: str) -> (Vec<u64>, Vec<u64>) {
+    let p = read_plan(plan)
+    let tiles: Vec<u64> = []
+    let facings: Vec<u64> = []
+    for beat in 0..ROUND {
+        let now = post(p, p.watchers[0], beat)
+        tiles.push(now.tile)
+        facings.push(now.facing)
+    }
+    (tiles, facings)
+}
+
+/// How many tiles ahead of itself a plan's first watcher lights as the night begins.
+priv fn first_reach(plan: str) -> u64 {
+    let p = read_plan(plan)
+    post(p, p.watchers[0], 0).reach
+}
+
+test "a guard walks two tiles, turns, walks back and turns" {
+    let (tiles, facings) = round(">....")
+    assert tiles == [0, 1, 2, 2, 1, 0, 0, 1, 2, 2, 1, 0]
+    assert facings == [1, 1, 1, 3, 3, 3, 1, 1, 1, 3, 3, 3]
+}
+
+test "a long walk takes a whole round" {
+    let (tiles, _) = round("2......")
+    assert tiles == [0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0]
+}
+
+test "a guard with less room waits, so its round keeps its length" {
+    let (tiles, _) = round("2..")
+    assert tiles == [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 1, 0]
+}
+
+test "guards keep out of plants, lasers, doors, the diamond and the street" {
+    for plan in [">P..", ">Z..", ">L..", ">D..", ">S..", ">X.."] {
+        let (tiles, _) = round(plan)
+        for tile in tiles { assert tile == 0 }
     }
 }
 
-priv fn tiles(m: Museum, pieces: Vec<Piece>, i: u64) -> Vec<u64> {
-    let out: Vec<u64> = []
-    for beat in 0..BEATS { out.push(post(m, inside(m, pieces), pieces[i], beat).tile) }
-    out
+test "a lookout turns a quarter every three beats" {
+    let (_, facings) = round("k")
+    assert facings == [2, 2, 2, 3, 3, 3, 0, 0, 0, 1, 1, 1]
 }
 
-priv fn lights(m: Museum, pieces: Vec<Piece>) -> u64 { light(m, inside(m, pieces), pieces[0]) }
-
-test "a guard walks two tiles, turns, walks back and turns" {
-    let m = room()
-    let walk: Vec<Piece> = [guard(5, 1)]
-    assert tiles(m, walk, 0) == [5, 6, 7, 7, 6, 5]
-    for beat in 0..3 { assert post(m, inside(m, walk), walk[0], beat).facing == 1 }
-    for beat in 3..6 { assert post(m, inside(m, walk), walk[0], beat).facing == 3 }
+test "a torch reaches three tiles and a camera four" {
+    assert first_reach(">.....") == 3
+    assert first_reach("r.....") == 4
 }
 
-test "a guard with less room waits, so everyone turns together" {
-    assert tiles(room(), [guard(0, 1)], 0) == [0, 1, 1, 1, 0, 0]
-    assert tiles(room(), [guard(1, 1)], 0) == [1, 1, 1, 1, 1, 1]
+test "light stops at walls, locked doors, the diamond and the street, but not at plants or lasers" {
+    for plan in ["r.#..", "r.L..", "r.D..", "r.S..", "r.X.."] { assert first_reach(plan) == 1 }
+    assert first_reach("r.P..") == 4
+    assert first_reach("r.Z..") == 4
 }
 
-test "a locked door shortens a walk" {
-    assert tiles(room(), [guard(8, 3), door(6)], 0) == [8, 7, 7, 7, 8, 8]
-}
-
-test "guards never step onto an entrance or the diamond" {
-    assert tiles(room(), [guard(13, 1)], 0) == [13, 13, 13, 13, 13, 13]
-    assert tiles(room(), [guard(8, 1)], 0) == [8, 8, 8, 8, 8, 8]
-}
-
-test "a torch reaches two tiles and a camera three" {
-    assert lights(room(), [guard(10, 1)]) == bit(10) | bit(11) | bit(12)
-    assert lights(room(), [camera(10, 1)]) == bit(10) | bit(11) | bit(12) | bit(13)
-}
-
-test "light stops at walls, locked doors, the diamond and the street" {
-    let m = room()
-    assert lights(m, [camera(1, 1)]) == bit(1)
-    assert lights(m, [camera(5, 1), door(6)]) == bit(5)
-    assert lights(m, [camera(5, 1)]) == bit(5) | bit(6) | bit(7) | bit(8)
-    assert lights(m, [camera(7, 1)]) == bit(7) | bit(8)
-    assert lights(m, [camera(12, 1)]) == bit(12) | bit(13)
+test "light falls on the watcher's own tile and the line ahead only" {
+    let p = read_plan(".>.../.....")
+    let now = post(p, p.watchers[0], 0)
+    for tile in 0..10 { assert lights(p, now, tile) == (tile >= 1 && tile <= 4) }
 }

@@ -1,103 +1,171 @@
 namespace perfect_thief
 
-/// The heist: how a thief moves, when it is caught, and the search that tries every route.
+/// The heist: what one step does, and the search for a perfect one.
 ///
-/// Everyone moves at once, one tile or none per beat. A thief is caught when it ends a beat on a
-/// lit tile, or when it and a guard swap tiles, because they would meet on the way. Standing on
-/// the street or at the diamond is always safe, so a thief can wait there for a good moment.
+/// Everyone moves at once, one tile or none per beat. After each beat, in this order:
+/// 1. A thief with the frying pan who meets a guard knocks it out. The pan breaks.
+/// 2. A thief who meets a guard, or stands in light or in a live laser, is caught. Plants hide it
+///    from light. The street, the diamond's case and door frames are always dark.
+/// 3. The thief picks up what it stands on, and presses a button it stands on.
+/// Meeting means ending on the same tile. They cannot pass through each other: a guard always looks
+/// at the tile it is about to step on, so a thief standing there was caught the beat before.
 @derive(Copy, Eq, Hash)
-pub struct Thief { pub tile: u64, pub beat: u64, pub loot: bool }
+pub struct Thief {
+    pub tile: u64,
+    pub beat: u64,
+    pub loot: bool,
+    pub key: bool,
+    pub pan: bool,
+    /// Whether the pan was ever taken, so that it is not there twice.
+    pub pan_gone: bool,
+    /// Beats until the power comes back; `0` when it is on.
+    pub outage: u64,
+    /// Watchers knocked out, one bit each.
+    pub out_cold: u64,
+}
 
 /// A thief's choices each beat: `0..4` step that way, `4` wait.
 pub const WAIT: u8 = 4
 
-/// A museum at night, with each beat's light worked out in advance.
-pub struct Heist {
-    pub museum: Museum,
-    pub pieces: Vec<Piece>,
-    pub unlocked: u64,
-    pub inside: u64,
-    pub lit: [u64; 6],
+/// How long the power stays out.
+pub const OUTAGE: u64 = 9
+
+/// What came of a step.
+@derive(Copy)
+pub enum Outcome {
+    /// A wall, a locked door or a sleeping guard is in the way. No time passes.
+    Blocked,
+    Fine(Thief),
+    /// Caught, with the watcher who saw it, or `.None` for a laser.
+    Caught { at: Thief, by: Option<u64> },
 }
 
-pub fn Heist.new(move museum: Museum, move pieces: Vec<Piece>) -> Heist {
-    let unlocked = unlocked(museum, pieces)
-    let inside = inside(museum, pieces)
-    let lit: [u64; 6] = [0u64, 0u64, 0u64, 0u64, 0u64, 0u64]
-    for beat in 0..BEATS {
-        for p in pieces { lit[beat] = lit[beat] | light(museum, inside, post(museum, inside, p, beat)) }
+/// A place with every watcher's round worked out in advance: `posts[watcher * ROUND + beat]`.
+pub struct Heist { pub place: Place, pub posts: Vec<Post> }
+
+pub fn Heist.new(move place: Place) -> Heist {
+    let posts: Vec<Post> = []
+    for w in place.watchers {
+        for beat in 0..ROUND { posts.push(post(place, w, beat)) }
     }
-    Heist { museum, pieces, unlocked, inside, lit }
+    Heist { place, posts }
 }
 
-/// Where `choice` takes the thief next beat, whether or not it is caught there.
-/// `.None` when a wall or a locked door is in the way.
-pub fn Heist.reach(h: Heist, t: Thief, choice: u8) -> Option<Thief> {
-    let tile = t.tile
+pub fn Heist.start(h: Heist) -> Thief {
+    Thief {
+        tile: h.place.start, beat: 0, loot: false, key: false, pan: false, pan_gone: false,
+        outage: 0, out_cold: 0,
+    }
+}
+
+pub fn Heist.at(h: Heist, watcher: u64, beat: u64) -> Post { h.posts[watcher * ROUND + beat % ROUND] }
+
+/// Whether a watcher is on duty as things stand for `t`.
+pub fn Heist.awake(h: Heist, t: Thief, watcher: u64) -> bool {
+    if (t.out_cold >> watcher) & 1 == 1 { return false }
+    match h.place.watchers[watcher].kind {
+        SLEEPER => t.loot,
+        CAMERA => t.outage == 0,
+        _ => true,
+    }
+}
+
+/// The same thief one beat later, before anything happens to it.
+pub fn Heist.later(_h: Heist, t: Thief) -> Thief {
+    let next = t
+    next.beat = (t.beat + 1) % ROUND
+    if t.outage > 0 { next.outage = t.outage - 1 }
+    next
+}
+
+pub fn Heist.step(h: Heist, t: Thief, choice: u8) -> Outcome {
+    let p = h.place
+    let next = h.later(t)
     if choice != WAIT {
-        let .Some(next) = ahead(h.museum, h.unlocked, t.tile, choice.to_u64()) else { return .None }
-        tile = next
+        let .Some(tile) = ahead(p, t.tile, choice.to_u64()) else { return .Blocked }
+        if p.marks[tile] == 'L' && !t.key { return .Blocked }
+        next.tile = tile
     }
-    .Some(Thief { tile, beat: (t.beat + 1) % BEATS, loot: t.loot || tile == h.museum.diamond })
-}
 
-/// Whether moving from `a` to `b` gets the thief caught.
-pub fn Heist.caught(h: Heist, a: Thief, b: Thief) -> bool {
-    if has(h.lit[b.beat], b.tile) { return true }
-    for p in h.pieces {
-        let meets = post(h.museum, h.inside, p, a.beat).tile == b.tile
-            && post(h.museum, h.inside, p, b.beat).tile == a.tile
-        if meets && a.tile != b.tile { return true }
+    for i in 0..p.watchers.len() {
+        if !h.awake(next, i) {
+            // Nobody climbs over a sleeping guard or a camera. One knocked out is easy to step over.
+            let solid = (next.out_cold >> i) & 1 == 0 && h.at(i, next.beat).tile == next.tile
+            if solid { return .Blocked }
+            continue
+        }
+        if h.at(i, next.beat).tile != next.tile { continue }
+        if !next.pan || p.watchers[i].kind == CAMERA { return .Caught { at: next, by: .Some(i) } }
+        next.pan = false
+        next.out_cold = next.out_cold | (1u64 << i)
     }
-    false
-}
 
-/// The thief wins by carrying the diamond out of any entrance.
-pub fn Heist.escaped(h: Heist, t: Thief) -> bool { t.loot && has(h.museum.entrances, t.tile) }
-
-/// The heist as the `verify` model checker sees it: getting caught is simply not a legal move, and
-/// escaping is the thing that must never happen.
-impl verify.Model<Thief, u8> for Heist {
-    fn init(h: Self, mut out: Vec<Thief>) {
-        for tile in 0..64 {
-            if has(h.museum.entrances, tile) { out.push(Thief { tile, beat: 0, loot: false }) }
+    let mark = p.marks[next.tile]
+    if mark == 'Z' && next.outage == 0 { return .Caught { at: next, by: .None } }
+    if mark != 'P' {
+        for i in 0..p.watchers.len() {
+            if h.awake(next, i) && lights(p, h.at(i, next.beat), next.tile) {
+                return .Caught { at: next, by: .Some(i) }
+            }
         }
     }
 
-    fn actions(_h: Self, _t: Thief, mut out: Vec<u8>) {
+    if mark == 'D' { next.loot = true }
+    if mark == 'K' { next.key = true }
+    if mark == 'F' && !next.pan_gone {
+        next.pan = true
+        next.pan_gone = true
+    }
+    if mark == 'B' { next.outage = OUTAGE }
+    .Fine(next)
+}
+
+/// The thief wins by carrying the diamond to a way out.
+pub fn Heist.escaped(h: Heist, t: Thief) -> bool { t.loot && is_exit(h.place, t.tile) }
+
+/// The heist from one moment on, as the `verify` model checker sees it. Getting caught is not a
+/// legal step, and escaping is the thing that "must never happen": its shortest counterexample is a
+/// perfect heist.
+pub struct Search { pub heist: Heist, pub from: Thief }
+
+impl verify.Model<Thief, u8> for Search {
+    fn init(s: Self, mut out: Vec<Thief>) { out.push(s.from) }
+
+    fn actions(_s: Self, _t: Thief, mut out: Vec<u8>) {
         for choice in 0..5 { out.push(choice.to_u8()) }
     }
 
-    fn step(h: Self, t: Thief, choice: u8) -> Option<Thief> {
-        let .Some(next) = h.reach(t, choice) else { return .None }
-        if h.caught(t, next) { .None } else { .Some(next) }
+    fn step(s: Self, t: Thief, choice: u8) -> Option<Thief> {
+        match s.heist.step(t, choice) {
+            .Fine(next) => .Some(next),
+            _ => .None,
+        }
     }
 
-    fn check(h: Self, t: Thief, mut broken: Vec<verify.FailureId>) {
-        if h.escaped(t) { broken.push(verify.FailureId.invariant("diamond", .Custom("stolen"))) }
+    fn check(s: Self, t: Thief, mut broken: Vec<verify.FailureId>) {
+        if s.heist.escaped(t) { broken.push(verify.FailureId.invariant("diamond", .Custom("stolen"))) }
     }
 }
 
-/// More than the 64 tiles x 6 beats x 2 (with and without the diamond) that can exist, so the
-/// search never stops early. If it ever did, the answer would be `Bounded`, not a proof.
-pub const LIMIT: u64 = 1000
+/// The search gives up after this many situations. The tests show every place stays below it.
+pub const LIMIT: u64 = 200000
 
-/// Tries every route breadth first. `Violated` holds a shortest escape; `Proved` means none exists.
-/// The space holds every situation a thief reached, in the order the search found them.
-pub fn search(h: Heist) -> verify.Explored<Thief, u8, verify.Exact<Heist, Thief>> {
-    verify.spec<Heist, Thief, u8>(h.clone()).try_explore(.{ name: "heist", max_states: .Some(LIMIT) })
+/// What the search says about a heist from `from` on.
+pub enum Advice {
+    /// A shortest way to finish.
+    Go(Vec<u8>),
+    /// Every situation was tried and none gets away.
+    Hopeless { tried: u64 },
+    /// The search hit its limit, which proves nothing.
+    Unknown,
 }
 
-/// A shortest escape as the thief's situation on every beat from its entrance, if there is one.
-pub fn escape(h: Heist, found: verify.Proof<u8>) -> Option<Vec<Thief>> {
-    let .Violated { witness: .Trace { steps, root: .Some(root) }, .. } = found else { return .None }
-    let starts: Vec<Thief> = []
-    verify.Model.init(h, mut starts)
-    let t = starts[root]
-    let route: Vec<Thief> = [t]
-    for choice in steps {
-        t = h.reach(t, choice) ?? t
-        route.push(t)
+pub fn advise(h: Heist, from: Thief, limit: u64) -> Advice {
+    let search = Search { heist: h.clone(), from }
+    let found = verify.spec<Search, Thief, u8>(search).try_explore(.{ name: "heist", max_states: .Some(limit) })
+    match found.verdict {
+        .Violated { witness: .Trace { steps, .. }, .. } => .Go(steps.clone()),
+        .Proved { .. } => .Hopeless { tried: found.space.states_len() },
+        _ => .Unknown,
     }
-    .Some(route)
 }

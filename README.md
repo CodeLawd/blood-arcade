@@ -1,30 +1,32 @@
 # Perfect Thief
 
-A small browser game. You run a museum's security. Put guards, cameras and locked doors on the
-floor plan, then press **Night falls**. Ghost thieves try every possible route at once. If a single
-route works, the real thief walks it and leaves with your diamond.
+A small browser game. You are a raccoon, and you want the diamond. Sneak past the guards, take it
+and get back out. The museum only moves when you do, so take your time.
 
-If you win, it is not luck: the game has proved that no route exists.
+There are six places to rob, and each brings a new trick: plants to hide in, keys, lasers and a
+power button, a frying pan, and guards who wake up when the diamond goes.
 
-The rules and the search are written in [Blood](https://github.com/anomalyco/blood) and run in the
-page as WebAssembly. JavaScript only draws the museum and handles the mouse, touch and keyboard.
+The rules are written in [Blood](https://github.com/anomalyco/blood) and run in the page as
+WebAssembly. So does your rival, the perfect thief: a search that tries every possible heist and
+finds a shortest one. If you match it, the game can say for certain that nobody can do better.
 
 ## Play
 
 Open `dist/index.html` after building. It is one file, works offline and needs no server.
 
-- Drag a piece from your team onto the floor. Drag it off the board to take it back.
-- Tap a guard or a camera to turn it.
-- Yellow floor is lit right now. Faint yellow is lit at some point. Dark floor is never watched.
-- After a robbery, follow the footprints. A red ring marks where the thief slipped by while the
-  staff were looking elsewhere.
-- By keyboard: choose a piece in the tray, then on the board use the arrows, Enter to place or
-  turn, and Delete to remove.
+| | Keyboard | Touch or mouse |
+| --- | --- | --- |
+| Sneak one step | Arrow keys or WASD | Swipe, or tap beside yourself |
+| Run | Hold the key | Swipe and keep holding |
+| Wait | Space | Tap yourself, or **Wait** |
+| Rewind a step | Z | **Rewind** |
+| Hint | H | **Hint** |
+| Start over | R | **Start over**, after being caught |
 
-There are five museums. Each has a smallest possible team, and the game tells you when you have
-found it. **Share my museum** copies a link that holds your layout.
-
-There is no daily museum yet.
+- Red tiles light up on the next step. A white cross marks a step that would get you caught.
+- Running stops by itself before danger.
+- Hints show the best way on from exactly where you stand. If there is none, the game says so.
+- **Share** copies a link that holds your steps. Your friend then races your ghost.
 
 ## Build and test
 
@@ -38,58 +40,57 @@ blood test        # only the tests
 
 `build.sh` looks for the Homebrew tools. Set `BLOOD_CC` and `BLOOD_WASM_LD` to use others.
 
-## The rules of the night
+## The rules
 
-Everyone moves at the same moment, one tile or none per beat.
+Everyone moves at the same moment, one tile or none per step.
 
-- A guard walks up to two tiles, turns round, walks back and turns again. That takes six beats. A
-  guard with less room waits, so all guards turn together.
-- A guard lights its own tile and two ahead. A camera lights its own tile and three ahead, always.
-- Walls and locked doors stop light. So do the diamond and the entrances: the thief is safe there.
-- The thief is caught if it ends a beat on a lit tile, waiting included, or if it and a guard swap
-  tiles.
-- The thief wins by carrying the diamond out of any entrance.
+- Guards walk a line, turn round and walk back. Lookouts stand still and turn. Cameras never move.
+- A torch lights its own tile and three ahead, a camera four. Walls, locked doors, the diamond's
+  case and the street stop light.
+- You are caught if a step ends in light, on a guard or in a live laser. Waiting counts as a step.
+- In a plant no light can find you.
+- The button cuts the power to lasers and cameras for nine steps.
+- With the frying pan, meeting a guard knocks the guard out instead. The pan breaks.
 
 ## How the Blood part works
 
 | File | What it holds |
 | --- | --- |
-| `museum.blood` | Floor plans, budgets, and which layouts are legal |
-| `watch.blood` | Where each guard is on each beat, and what every light reaches |
-| `heist.blood` | How a thief moves, when it is caught, and the search |
+| `place.blood` | The six floor plans, drawn as text, and who watches them |
+| `watch.blood` | Where each watcher is on each beat, and what it lights |
+| `heist.blood` | What one step does, and the search for a perfect heist |
 | `main.blood` | The functions the page calls |
 | `*_tests.blood` | The tests |
 
-A thief's situation is its tile, the beat, and whether it has the diamond. A museum has at most
-64 tiles and the staff repeat every six beats, so there are at most 768 situations. That is few
-enough to visit them all.
+Watchers repeat themselves every twelve beats. So a heist is described completely by where the thief
+is, the beat, what it carries, how long the power stays out, and who has been knocked out. That
+leaves a few thousand situations per place, few enough to visit them all.
 
 The search is Blood's `verify` package, a model checker. `heist.blood` describes the heist as a
-model in which being caught is not a legal move and escaping must never happen. `verify` explores it
-breadth first and gives one of three answers:
+model in which getting caught is not a legal step and escaping must "never" happen. `verify` then
+looks for the shortest way to break that promise, which is a perfect heist. It has three answers:
 
-- **Violated**, with a shortest escape. The real thief walks exactly that.
-- **Proved**: every situation was visited and none is an escape.
-- **Bounded**: it stopped early. This is never treated as a win. The limit is above 768, so it
-  cannot happen here, and a test covers the difference.
+- **Violated**, with a shortest escape. This is the perfect thief's route, and every hint.
+- **Proved**: every situation was tried and none gets away. This is how a hint knows you are stuck.
+- **Bounded**: it gave up early. This is never treated as an answer, and a test covers that.
 
-The ghosts are the search. `pt_night` returns every situation the search reached, the tile it came
-from and the first beat it can happen on. The page shows each one on that beat and every six beats
-after, because a thief can always start one loop later. A ghost that bursts is a move that the rules
-refused.
+The tests check every rule on tiny plans. They also check that all six places can be robbed, that
+the step counts are exact, and that each new trick is truly needed where it first appears.
 
-`fewest_tests.blood` proves the "nobody can do it with fewer" claim for each museum. It takes a
-route that beats the current layout and only tries pieces that stop that route, since every winning
-layout must contain one.
+To add a place, draw it in `plan_of` in `place.blood`, add its name and colours to `PLACES` in
+`web/game.js`, and raise `PLACES` and `LEVELS`.
 
 ## The page
+
+JavaScript draws and handles input. It never decides a rule: even the red tiles and white crosses
+come from asking the Blood module what the next step would do.
 
 | File | What it holds |
 | --- | --- |
 | `web/rules.js` | Calls the Blood module |
-| `web/game.js` | Levels, dragging, the night show, sharing |
+| `web/game.js` | Input, heists, sharing |
 | `web/scene.js` | Draws the museum and everyone in it |
-| `web/art.js` | Draws each character |
+| `web/art.js` | Draws each character and thing |
 | `web/sound.js` | Synthesised sounds |
 
 ## Licence

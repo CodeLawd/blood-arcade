@@ -27,32 +27,26 @@ const Sound = {
   },
 
   pick() { this.note(520, 0, .07, 'triangle', 700) },
-  place() { this.note(190, 0, .13, 'square', 85, .1); this.note(760, .03, .08) },
-  turn() { this.note(420, 0, .09, 'triangle', 620) },
-  refuse() { this.note(170, 0, .16, 'sawtooth', 110, .06) },
+  refuse() { this.note(150, 0, .1, 'triangle', 100, .1) },
 
-  nightfall() {
-    for (const [i, pitch] of [196, 147, 98].entries()) this.note(pitch, i * .24, 1, 'sine', pitch * .98, .22)
+  // Tiptoe bass line: every step plays the next note, so your walking makes the music.
+  step(count, alarmed) {
+    const calm = [110, 131, 147, 156, 147, 131, 110, 98]
+    const tense = [147, 175, 147, 208, 147, 175, 220, 208]
+    this.note((alarmed ? tense : calm)[count % 8], 0, .16, 'triangle', undefined, .18)
+    if (alarmed && count % 2) this.note(880, 0, .05, 'square', undefined, .015)
   },
 
-  // Tiptoe bass line: one note per beat of the staff's six-beat loop.
-  tiptoe(beat) {
-    this.note([110, 131, 147, 156, 147, 131][beat % 6], 0, .13, 'triangle', undefined, .16)
-  },
+  rustle() { for (let i = 0; i < 3; i++) this.note(2400 - i * 500, i * .03, .04, 'sawtooth', 900, .02) },
+  item() { for (const [i, pitch] of [784, 1175].entries()) this.note(pitch, i * .08, .2) },
+  loot() { for (const [i, pitch] of [659, 988, 1319, 1760].entries()) this.note(pitch, i * .07, .35) },
+  bonk() { this.note(320, 0, .35, 'sine', 90, .35); this.note(1100, 0, .5, 'triangle', 1060, .14) },
+  power(on) { this.note(on ? 90 : 420, 0, .35, 'sawtooth', on ? 420 : 60, .07) },
+  rewind() { this.note(300, 0, .16, 'sine', 900, .1) },
 
-  zap(count) {
-    const pitch = 500 + (count % 14) * 55
-    this.note(pitch, 0, .12, 'square', pitch * .4, .035)
-  },
-
-  loot() { for (const [i, pitch] of [988, 1319, 1760].entries()) this.note(pitch, i * .07, .3) },
-  alarm() { for (let i = 0; i < 4; i++) this.note(i % 2 ? 660 : 880, i * .13, .12, 'square', undefined, .05) },
-  blink() { this.note(1200, 0, .3, 'sine', 300, .08) },
-
-  laugh() {
-    for (let i = 0; i < 6; i++) {
-      this.note(430 - i * 28, i * .13, .1, 'sawtooth', 300 - i * 22, .07)
-    }
+  caught() {
+    this.note(880, 0, .1, 'square', 1200, .06)
+    for (const [i, pitch] of [392, 370, 349, 262].entries()) this.note(pitch, .2 + i * .15, .2, 'sawtooth', pitch * .96, .06)
   },
 
   win() {

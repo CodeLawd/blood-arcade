@@ -1,83 +1,163 @@
 namespace perfect_thief
 
-/// A corridor six tiles long: street, four tiles of floor, diamond.
-priv fn corridor() -> Museum {
-    Museum {
-        width: 6, height: 1, open: 0b111111, entrances: bit(0), frames: 0, diamond: 5,
-        guards: 4, cameras: 4, doors: 0, fewest: 1,
+/// Follows `path` from the way in: `u r d l` step, `w` waits. Gives the end of it, or `.None` if
+/// the thief was caught or something was in the way.
+priv fn follow(h: Heist, path: str) -> Option<Thief> {
+    let t = h.start()
+    for i in 0..path.len() {
+        let .Fine(next) = h.step(t, choice_of(path.byte(i))) else { return .None }
+        t = next
+    }
+    .Some(t)
+}
+
+priv fn choice_of(letter: u8) -> u8 {
+    match letter {
+        'u' => 0,
+        'r' => 1,
+        'd' => 2,
+        'l' => 3,
+        _ => WAIT,
     }
 }
 
-priv fn thief(tile: u64, beat: u64) -> Thief { Thief { tile, beat, loot: false } }
+priv fn survives(plan: str, path: str) -> bool { follow(Heist.new(read_plan(plan)), path) is .Some(_) }
 
-/// Whether the search proves that no route works.
-priv fn secure(museum: Museum, pieces: Vec<Piece>) -> bool {
-    search(Heist.new(museum.clone(), pieces.clone())).verdict is .Proved { .. }
-}
-
-/// Whether going from tile `a` on `beat` to tile `b` on the next one gets the thief caught.
-priv fn spotted(pieces: Vec<Piece>, a: u64, b: u64, beat: u64) -> bool {
-    Heist.new(corridor(), pieces.clone()).caught(thief(a, beat), thief(b, (beat + 1) % BEATS))
-}
-
-test "a thief and a guard cannot swap tiles" {
-    // The guard walks 4, 3, 2 facing left, then turns and walks back facing right.
-    let g: Vec<Piece> = [guard(4, 3)]
-    assert Heist.new(corridor(), g.clone()).lit[4] == bit(3) | bit(4)
-    // On beat 3 the guard is on 2. It steps to 3 while the thief steps from 3 to the dark tile 2.
-    assert spotted(g, 3, 2, 3)
-    // Following behind the guard is safe.
-    assert !spotted(g, 1, 2, 3)
-}
-
-test "a thief is caught by the light where the beat ends, not where it began" {
-    let g: Vec<Piece> = [guard(2, 1)]
-    // Beat 2: guard on 4 facing right. Beat 3: it has turned and lights 4, 3 and 2.
-    assert !spotted(g, 1, 2, 1)
-    assert spotted(g, 2, 2, 2)
-    assert !spotted(g, 2, 1, 2)
-}
-
-test "waiting on a lit tile is not hiding" {
-    assert spotted([camera(2, 1)], 2, 2, 0)
-}
-
-test "the street and the diamond are always safe" {
-    for beat in 0..BEATS {
-        assert !spotted([camera(1, 3)], 0, 0, beat)
-        assert !spotted([camera(4, 1)], 5, 5, beat)
+/// Steps in a shortest heist, or `.None` when the search proves there is none.
+priv fn shortest(plan: str) -> Option<u64> {
+    let h = Heist.new(read_plan(plan))
+    match advise(h, h.start(), LIMIT) {
+        .Go(steps) => .Some(steps.len()),
+        .Hopeless { .. } => .None,
+        .Unknown => { assert false },
     }
 }
 
-test "an empty corridor is robbed by the shortest route" {
-    let h = Heist.new(corridor(), [])
-    let .Some(route) = escape(h, search(h).verdict) else { assert false }
-    assert route.len() == 11
-    assert route[5].tile == 5 && route[5].loot && !route[4].loot
-    assert route[10].tile == 0 && h.escaped(route[10])
+test "a thief is caught where the beat ends in light" {
+    // The camera lights tiles 6 to 9, below the thief.
+    assert survives("S...#/#r..#", "rr")
+    assert !survives("S...#/#r..#", "rrd")
+}
+
+test "waiting in light is no better" {
+    // The lookout turns to face the thief on beat 3.
+    assert survives("S..j", "rw")
+    assert !survives("S..k", "rww")
+}
+
+test "following a guard is safe until it turns round" {
+    assert survives("S>....", "rr")
+    assert !survives("S>....", "rrw")
+}
+
+test "a guard looks at the tile it is about to step on" {
+    for level in 0..PLACES {
+        let h = Heist.new(place(level))
+        for i in 0..h.place.watchers.len() {
+            for beat in 0..ROUND { assert lights(h.place, h.at(i, beat), h.at(i, beat + 1).tile) }
+        }
+    }
+}
+
+test "a plant hides the thief from light" {
+    assert survives("SP..l", "rwwwwwwwwwwww")
+    assert !survives("S...l", "rwwwwwwwwwwww")
+}
+
+test "the diamond's case and the street are dark" {
+    assert survives("SD..l", "rwwwwwwwwwwww")
+    assert survives("S..l", "wwwwwwwwwwww")
+}
+
+test "a locked door needs the key" {
+    assert !survives("KSL.", "r")
+    assert survives("KSL.", "lrrr")
+}
+
+test "a live laser catches, and the button stops it for nine beats" {
+    assert !survives("BSZ.", "r")
+    assert survives("BSZ.", "lrr")
+    // Pressed on beat 1, the power is back on beat 10.
+    assert survives("BSZ.", "lrrwwwwww")
+    assert !survives("BSZ.", "lrrwwwwwww")
+}
+
+test "standing on the button keeps the power out" {
+    assert survives("BS", "lwwwwwwwwwwwwwwww")
+}
+
+test "a camera sleeps while the power is out" {
+    assert !survives("BS...t", "r")
+    assert survives("BS...t", "lrrr")
+}
+
+test "the pan knocks out one guard, once" {
+    // The lookout is facing away, then sideways into a wall, as the thief comes from above.
+    let h = Heist.new(read_plan("SF.#/##k#/##.#"))
+    let .Some(armed) = follow(h, "rr") else { assert false }
+    assert armed.pan && armed.pan_gone
+    let .Fine(after) = h.step(armed, 2) else { assert false }
+    assert !after.pan && after.out_cold == 1 && !h.awake(after, 0)
+    // Without the pan, the same step ends the heist.
+    assert !survives("S..#/##k#/##.#", "rrd")
+    // The used pan does not come back.
+    let .Fine(up) = h.step(after, 0) else { assert false }
+    let .Fine(back) = h.step(up, 3) else { assert false }
+    assert !back.pan
+}
+
+test "sleepers wake when the diamond is taken" {
+    let h = Heist.new(read_plan("SD.p"))
+    let .Fine(taken) = h.step(h.start(), 1) else { assert false }
+    assert !h.awake(h.start(), 0) && h.awake(taken, 0)
+    assert h.step(taken, 1) is .Caught { .. }
+}
+
+test "nobody climbs over a sleeping guard" {
+    let h = Heist.new(read_plan("Sn.D"))
+    assert h.step(h.start(), 1) is .Blocked
+}
+
+test "leaving needs the diamond, and uses the X when there is one" {
+    assert shortest("S..D") == .Some(6)
+    assert shortest("S..DX") == .Some(4)
+    assert shortest("S..#D") == .None
+}
+
+test "every place can be robbed, in exactly this many steps at best" {
+    let best: [u64; 6] = [18u64, 30u64, 42u64, 38u64, 44u64, 60u64]
+    for level in 0..PLACES { assert shortest(plan_of(level)) == .Some(best[level]) }
+}
+
+test "each new trick is needed where it is introduced" {
+    // Take away the plants, the key, the button and the pan in turn. The last place needs three.
+    assert shortest(plan_of(1).replace("P", ".")) == .None
+    assert shortest(plan_of(2).replace("K", ".")) == .None
+    assert shortest(plan_of(3).replace("B", ".")) == .None
+    assert shortest(plan_of(4).replace("F", ".")) == .None
+    for trick in ["K", "B", "F"] { assert shortest(plan_of(5).replace(trick, ".")) == .None }
+}
+
+test "advice works from the middle of a heist, one step shorter each time" {
+    for level in 0..PLACES {
+        let h = Heist.new(place(level))
+        let t = h.start()
+        let .Go(steps) = advise(h, t, LIMIT) else { assert false }
+        for i in 0..steps.len() {
+            assert !h.escaped(t)
+            if i % 10 == 0 {
+                let .Go(rest) = advise(h, t, LIMIT) else { assert false }
+                assert rest.len() == steps.len() - i
+            }
+            let .Fine(next) = h.step(t, steps[i]) else { assert false }
+            t = next
+        }
+        assert h.escaped(t)
+    }
 }
 
 test "a search that hits its limit is not a proof" {
-    let h = Heist.new(corridor(), [camera(1, 1)])
-    let short = verify.spec<Heist, Thief, u8>(h.clone()).try_explore(.{ name: "short", max_states: .Some(3) })
-    assert short.verdict is .Bounded { .. }
-    assert search(h).verdict is .Proved { .. }
-}
-
-test "every escape is a legal walk that no guard sees" {
-    for level in 0..LEVELS {
-        let all = answer(level)
-        // Take one piece away from the answer, then follow the thief through the gap.
-        for gap in 0..all.len() {
-            let pieces: Vec<Piece> = []
-            for i in 0..all.len() { if i != gap { pieces.push(all[i]) } }
-            let h = Heist.new(museum(level), pieces)
-            let .Some(route) = escape(h, search(h).verdict) else { assert false }
-            for i in 1..route.len() {
-                assert !h.caught(route[i - 1], route[i])
-                assert !h.escaped(route[i - 1])
-            }
-            assert h.escaped(route[route.len() - 1])
-        }
-    }
+    let h = Heist.new(read_plan("S..#D"))
+    assert advise(h, h.start(), 3) is .Unknown
+    assert advise(h, h.start(), LIMIT) is .Hopeless { .. }
 }

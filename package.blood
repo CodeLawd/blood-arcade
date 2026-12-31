@@ -1,4 +1,4 @@
-/// Perfect Thief: a museum security game. The rules and the all-routes search are Blood.
+/// Perfect Thief: a sneaking game. The rules and the search for a perfect heist are Blood.
 Package {
     name: "perfect_thief"
     version: "0.1.0"

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Perfect Thief</title>
-<meta name="description" content="Guard the diamond. The thief tries every route at once.">
+<meta name="description" content="Sneak past the guards, steal the diamond, get out.">
 <meta name="theme-color" content="#17122e">
 <!-- notices -->
 <link rel="stylesheet" href="style.css">
@@ -12,40 +12,52 @@
 <body>
 <header>
   <h1>Perfect Thief</h1>
-  <nav id="levels" aria-label="Museums"></nav>
+  <nav id="levels" aria-label="Heists"></nav>
   <button id="mute" class="round" aria-label="Mute sound" aria-pressed="false"></button>
 </header>
 
 <main>
-  <p id="goal" aria-live="polite"></p>
+  <div id="brief">
+    <p id="where"></p>
+    <p id="goal" aria-live="polite"></p>
+  </div>
 
   <div id="stage">
     <canvas id="board" tabindex="0"
-      aria-label="Museum floor plan. Arrow keys move, Enter places or turns a piece, Delete removes it."></canvas>
-    <div id="bubble" aria-live="polite"></div>
-    <div id="hand" aria-hidden="true"></div>
+      aria-label="The museum. Arrow keys sneak, Space waits, Z rewinds, H asks for a hint."></canvas>
+    <div id="card" aria-hidden="true"><small></small><b></b></div>
   </div>
 
   <section id="panel">
-    <div id="plan">
-      <div id="tray" aria-label="Your team"></div>
-      <button id="night" class="big">Night falls</button>
-      <button id="hint" class="link" hidden>Give me a hint</button>
+    <div id="play">
+      <p id="status"><b id="steps">0</b> steps <span id="bag"></span></p>
+      <div class="row">
+        <button id="rewind" class="tool">Rewind</button>
+        <button id="wait" class="tool">Wait</button>
+        <button id="hint" class="tool">Hint</button>
+      </div>
+      <p id="keys">Arrow keys sneak. Space waits.</p>
     </div>
 
-    <div id="watching" hidden>
-      <p><b id="count">0</b> <span id="count-word">ghosts caught</span></p>
-      <button id="skip" class="link">Skip</button>
+    <div id="caught" hidden>
+      <h2 id="caught-title"></h2>
+      <button id="retry" class="big">Rewind one step</button>
+      <button id="restart" class="link">Start over</button>
     </div>
 
-    <div id="result" hidden>
-      <h2 id="result-title"></h2>
-      <p id="result-text"></p>
+    <div id="away" hidden>
+      <h2 id="away-title"></h2>
+      <p id="away-text" aria-live="polite"></p>
       <button id="next" class="big"></button>
       <div class="row">
-        <button id="again" class="link">Watch again</button>
-        <button id="share" class="link">Share my museum</button>
+        <button id="again" class="link">Try again</button>
+        <button id="watch" class="link">See a perfect one</button>
+        <button id="share" class="link">Share</button>
       </div>
+    </div>
+
+    <div id="show" hidden>
+      <button id="stop" class="link">Stop watching</button>
     </div>
   </section>
 </main>
@@ -54,8 +66,7 @@
   <canvas id="challenge-thief" width="240" height="200" aria-hidden="true"></canvas>
   <h2 id="challenge-title"></h2>
   <p id="challenge-text"></p>
-  <button id="accept" class="big">I'm on it</button>
-  <button id="peek" class="link">Show me their museum</button>
+  <button id="accept" class="big">Race them</button>
 </dialog>
 
 <script src="rules.js"></script>
