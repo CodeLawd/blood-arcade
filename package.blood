@@ -1,0 +1,9 @@
+/// Perfect Thief: a museum security game. The rules and the all-routes search are Blood.
+Package {
+    name: "perfect_thief"
+    version: "0.1.0"
+    entry: "perfect_thief.root"
+    deps: [Dep { name: "verify", source: .Blood }]
+    caps: []
+    ffi: Ffi { symbols: ["pt_*"] }
+}

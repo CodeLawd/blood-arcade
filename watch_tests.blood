@@ -1,0 +1,53 @@
+namespace perfect_thief
+
+/// A five by three room with a wall in the middle of the top row, for looking at beats and light.
+priv fn room() -> Museum {
+    Museum {
+        width: 5, height: 3, open: 0b11111_11111_11011, entrances: bit(14), frames: bit(6), diamond: 9,
+        guards: 4, cameras: 4, doors: 4, fewest: 0,
+    }
+}
+
+priv fn tiles(m: Museum, pieces: Vec<Piece>, i: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for beat in 0..BEATS { out.push(post(m, inside(m, pieces), pieces[i], beat).tile) }
+    out
+}
+
+priv fn lights(m: Museum, pieces: Vec<Piece>) -> u64 { light(m, inside(m, pieces), pieces[0]) }
+
+test "a guard walks two tiles, turns, walks back and turns" {
+    let m = room()
+    let walk: Vec<Piece> = [guard(5, 1)]
+    assert tiles(m, walk, 0) == [5, 6, 7, 7, 6, 5]
+    for beat in 0..3 { assert post(m, inside(m, walk), walk[0], beat).facing == 1 }
+    for beat in 3..6 { assert post(m, inside(m, walk), walk[0], beat).facing == 3 }
+}
+
+test "a guard with less room waits, so everyone turns together" {
+    assert tiles(room(), [guard(0, 1)], 0) == [0, 1, 1, 1, 0, 0]
+    assert tiles(room(), [guard(1, 1)], 0) == [1, 1, 1, 1, 1, 1]
+}
+
+test "a locked door shortens a walk" {
+    assert tiles(room(), [guard(8, 3), door(6)], 0) == [8, 7, 7, 7, 8, 8]
+}
+
+test "guards never step onto an entrance or the diamond" {
+    assert tiles(room(), [guard(13, 1)], 0) == [13, 13, 13, 13, 13, 13]
+    assert tiles(room(), [guard(8, 1)], 0) == [8, 8, 8, 8, 8, 8]
+}
+
+test "a torch reaches two tiles and a camera three" {
+    assert lights(room(), [guard(10, 1)]) == bit(10) | bit(11) | bit(12)
+    assert lights(room(), [camera(10, 1)]) == bit(10) | bit(11) | bit(12) | bit(13)
+}
+
+test "light stops at walls, locked doors, the diamond and the street" {
+    let m = room()
+    assert lights(m, [camera(1, 1)]) == bit(1)
+    assert lights(m, [camera(5, 1), door(6)]) == bit(5)
+    assert lights(m, [camera(5, 1)]) == bit(5) | bit(6) | bit(7) | bit(8)
+    assert lights(m, [camera(7, 1)]) == bit(7) | bit(8)
+    assert lights(m, [camera(12, 1)]) == bit(12) | bit(13)
+}

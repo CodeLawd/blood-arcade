@@ -1,0 +1,143 @@
+namespace perfect_thief
+
+/// The functions the page calls. Each fills `out` and returns how many words it wrote, or `0` when
+/// the layout is not allowed or `out` is too small. Sets of tiles take two words, low half first.
+///
+/// The page sends each piece as one word: `kind | tile << 4 | facing << 12`.
+priv fn pieces_of(packed: [u32]) -> Vec<Piece> {
+    let pieces: Vec<Piece> = []
+    for word in packed {
+        let w = word.to_u64()
+        pieces.push(Piece { kind: w & 15, tile: (w >> 4) & 255, facing: w >> 12 })
+    }
+    pieces
+}
+
+priv fn low(set: u64) -> u32 { (set & 0xffffffff).to_u32() }
+
+priv fn high(set: u64) -> u32 { (set >> 32).to_u32() }
+
+/// Copies `words` into `out`, all or nothing.
+priv fn give(words: Vec<u32>, mut out: [u32]) -> u32 {
+    if words.len() > out.len() { return 0 }
+    for i in 0..words.len() { out[i] = words[i] }
+    words.len().to_u32()
+}
+
+/// `[width, height, guards, cameras, doors, fewest, diamond, open x2, entrances x2, frames x2]`.
+@export("pt_museum")
+pub fn pt_museum(level: u32, mut out: [u32]) -> u32 {
+    let m = museum(level.to_u64())
+    give([
+        low(m.width), low(m.height), low(m.guards), low(m.cameras), low(m.doors), low(m.fewest),
+        low(m.diamond), low(m.open), high(m.open), low(m.entrances), high(m.entrances),
+        low(m.frames), high(m.frames),
+    ], mut out)
+}
+
+/// `1` when the layout is within budget and every piece stands somewhere it may.
+@export("pt_fits")
+pub fn pt_fits(level: u32, packed: [u32]) -> u32 {
+    if fits(museum(level.to_u64()), pieces_of(packed)) { 1 } else { 0 }
+}
+
+/// A winning layout, packed the same way the page sends one.
+@export("pt_answer")
+pub fn pt_answer(level: u32, mut out: [u32]) -> u32 {
+    let words: Vec<u32> = []
+    for p in answer(level.to_u64()) { words.push(low(p.kind | (p.tile << 4) | (p.facing << 12))) }
+    give(words, mut out)
+}
+
+/// What the staff do: for each piece, for each of the six beats, `[tile, facing, lit x2]`.
+@export("pt_watch")
+pub fn pt_watch(level: u32, packed: [u32], mut out: [u32]) -> u32 {
+    let m = museum(level.to_u64())
+    let pieces = pieces_of(packed)
+    if !fits(m, pieces) { return 0 }
+    let inside = inside(m, pieces)
+    let words: Vec<u32> = []
+    for p in pieces {
+        for beat in 0..BEATS {
+            let now = post(m, inside, p, beat)
+            let lit = light(m, inside, now)
+            words.push(low(now.tile))
+            words.push(low(now.facing))
+            words.push(low(lit))
+            words.push(high(lit))
+        }
+    }
+    give(words, mut out)
+}
+
+/// Runs the night. Writes `[verdict, route, reached, caught]`, then that many words of each list.
+///
+/// `verdict` is `1` when the search proved the museum secure and `2` when a thief escaped.
+/// Every list word is `tile | from << 6 | loot << 12 | seen << 13 | beat << 16`:
+/// - route: the escape, beat by beat. `seen` marks a tile the staff do watch, just not right then.
+/// - reached: every situation the search reached, in the order it found them, with the tile it
+///   came from and the first beat it can happen on.
+/// - caught: every move out of those situations that gets a thief caught.
+@export("pt_night")
+pub fn pt_night(level: u32, packed: [u32], mut out: [u32]) -> u32 {
+    let m = museum(level.to_u64())
+    let pieces = pieces_of(packed)
+    if !fits(m, pieces) { return 0 }
+    let h = Heist.new(m, pieces)
+    let found = search(h)
+    let verdict: u32 = match found.verdict {
+        .Proved { .. } => 1,
+        .Violated { .. } => 2,
+        _ => return 0,
+    }
+
+    let route: Vec<u32> = []
+    let past = escape(h, found.verdict) ?? []
+    for i in 0..past.len() {
+        let from = if i == 0 { past[i].tile } else { past[i - 1].tile }
+        route.push(moment(h, past[i], from, i))
+    }
+
+    let reached: Vec<u32> = []
+    let caught: Vec<u32> = []
+    for i in 0..found.space.states_len() {
+        let .Some(t) = found.space.get_cloned(i) else { return 0 }
+        let steps = found.space.trace(std.arena.Ordinal.of(i))
+        let from = if steps.len() == 0 { t.tile } else { before(h, t, steps[steps.len() - 1]) }
+        reached.push(moment(h, t, from, steps.len()))
+        for choice in 0..5 {
+            let .Some(next) = h.reach(t, choice.to_u8()) else { continue }
+            if h.caught(t, next) { caught.push(moment(h, next, t.tile, steps.len() + 1)) }
+        }
+    }
+
+    let words: Vec<u32> = [verdict, low(route.len()), low(reached.len()), low(caught.len())]
+    for list in [route, reached, caught] { for word in list { words.push(word) } }
+    give(words, mut out)
+}
+
+/// The tile a thief left to reach `t` by `choice`: one step the opposite way.
+priv fn before(h: Heist, t: Thief, choice: u8) -> u64 {
+    if choice == WAIT { return t.tile }
+    ahead(h.museum, h.unlocked, t.tile, (choice.to_u64() + 2) % 4) ?? t.tile
+}
+
+priv fn moment(h: Heist, t: Thief, from: u64, beat: u64) -> u32 {
+    let ever: u64 = 0
+    for lit in h.lit { ever = ever | lit }
+    let loot: u64 = if t.loot { 1 } else { 0 }
+    let seen: u64 = if has(ever, t.tile) { 1 } else { 0 }
+    low(t.tile | (from << 6) | (loot << 12) | (seen << 13) | (beat << 16))
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("pt_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 1 {
+        let out: [u32; 4] = [0u32, 0u32, 0u32, 0u32]
+        let none: [u32; 0] = []
+        return pt_museum(0, mut out) + pt_answer(0, mut out) + pt_fits(0, none)
+            + pt_watch(0, none, mut out) + pt_night(0, none, mut out)
+    }
+    0
+}

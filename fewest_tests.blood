@@ -1,0 +1,104 @@
+namespace perfect_thief
+
+/// Proves how few pieces can win each museum, by trying to beat the number the game claims.
+///
+/// Trying every layout would be slow. Instead, find a route that beats the layout so far. Any win
+/// must stop that very route, so only pieces that do are worth adding. Routes are kept, because an
+/// old one usually beats the next layout too and saves a search. Locked doors change where guards
+/// walk and thieves go, so the doors are chosen first and `known` only holds routes for them.
+priv fn winnable(m: Museum, pieces: Vec<Piece>, left: u64, mut known: Vec<Vec<Thief>>) -> bool {
+    let h = Heist.new(m.clone(), pieces.clone())
+    let .Some(route) = beaten_by(h, mut known) else { return true }
+    if left == 0 { return false }
+    for tile in 0..64 {
+        for kind in GUARD..DOOR {
+            for facing in 0..4 {
+                let more = pieces.clone()
+                more.push(Piece { kind, tile, facing })
+                if !fits(m, more) || !stops(h, more[more.len() - 1], route) { continue }
+                if winnable(m, more, left - 1, mut known) { return true }
+            }
+        }
+    }
+    false
+}
+
+/// A route that gets past this layout: a known one if possible, else whatever the search finds.
+priv fn beaten_by(h: Heist, mut known: Vec<Vec<Thief>>) -> Option<Vec<Thief>> {
+    for i in 0..known.len() { if walks(h, known[i]) { return .Some(known[i].clone()) } }
+    let route = escape(h, search(h).verdict)
+    if route is .Some(found) { known.push(found.clone()) }
+    route
+}
+
+priv fn walks(h: Heist, route: Vec<Thief>) -> bool {
+    for i in 1..route.len() { if h.caught(route[i - 1], route[i]) { return false } }
+    true
+}
+
+/// Whether `p` alone, behind the same locked doors, catches a thief who takes `route`.
+priv fn stops(h: Heist, p: Piece, route: Vec<Thief>) -> bool {
+    for i in 1..route.len() {
+        let a = route[i - 1]
+        let b = route[i]
+        let was = post(h.museum, h.inside, p, a.beat)
+        let now = post(h.museum, h.inside, p, b.beat)
+        if has(light(h.museum, h.inside, now), b.tile) { return true }
+        if a.tile != b.tile && was.tile == b.tile && now.tile == a.tile { return true }
+    }
+    false
+}
+
+/// Whether any layout of at most `most` pieces wins, trying no door and then each door.
+priv fn wins_with(level: u64, most: u64) -> bool {
+    let m = museum(level)
+    assert m.doors <= 1
+    let known: Vec<Vec<Thief>> = []
+    if winnable(m, [], most, mut known) { return true }
+    if m.doors == 0 || most == 0 { return false }
+    for tile in 0..64 {
+        known.clear()
+        if has(m.frames, tile) && winnable(m, [door(tile)], most - 1, mut known) { return true }
+    }
+    false
+}
+
+test "every museum is robbed when empty" {
+    for level in 0..LEVELS { assert !secure(museum(level), []) }
+}
+
+test "every museum has an answer that fits, wins and is as small as claimed" {
+    for level in 0..LEVELS {
+        let m = museum(level)
+        assert fits(m, answer(level))
+        assert answer(level).len() == m.fewest
+        assert m.fewest <= m.guards + m.cameras + m.doors
+        assert secure(m, answer(level))
+    }
+}
+
+test "nobody can beat the fewest in museums 1 to 4" {
+    for level in 0..4 { assert !wins_with(level, museum(level).fewest - 1) }
+}
+
+test "the proof of fewest does find wins when there are enough pieces" {
+    for level in 0..LEVELS { assert wins_with(level, museum(level).fewest) }
+}
+
+test "nobody can beat the fewest in the vault" {
+    assert !wins_with(4, museum(4).fewest - 1)
+}
+
+test "layouts that break the rules are refused" {
+    let m = museum(4)
+    assert fits(m, [])
+    assert !fits(m, [guard(3, 0)])
+    assert !fits(m, [guard(24, 0)])
+    assert !fits(m, [guard(8, 0)])
+    assert !fits(m, [guard(60, 0)])
+    assert !fits(m, [door(1)])
+    assert !fits(m, [door(10), door(22)])
+    assert !fits(m, [door(10), guard(10, 0)])
+    assert !fits(m, [Piece { kind: 4, tile: 1, facing: 0 }])
+    assert !fits(m, [Piece { kind: GUARD, tile: 1, facing: 4 }])
+}

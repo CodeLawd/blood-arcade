@@ -1,0 +1,50 @@
+namespace perfect_thief
+
+/// What the staff do on each beat of the night.
+///
+/// The museum runs on a loop of six beats. A guard walks up to two tiles ahead on beats 0 to 2,
+/// spends beat 3 turning round, and walks back on beats 4 and 5, then turns again. A guard with
+/// less room waits at the end, so every guard turns on the same beat.
+pub const BEATS: u64 = 6
+
+/// How many tiles past its own a torch or a camera reaches.
+pub const TORCH: u64 = 2
+pub const LENS: u64 = 3
+
+/// The tiles staff can walk on and light can cross. Walls and locked doors stop both. So do the
+/// entrances, which open onto the street, and the diamond, whose glare no light gets past.
+pub fn inside(m: Museum, pieces: Vec<Piece>) -> u64 {
+    unlocked(m, pieces) & ~m.entrances & ~bit(m.diamond)
+}
+
+/// The tiles a thief can stand on: everything open except locked doors.
+pub fn unlocked(m: Museum, pieces: Vec<Piece>) -> u64 {
+    let open = m.open
+    for p in pieces { if p.kind == DOOR { open = open & ~bit(p.tile) } }
+    open
+}
+
+/// Where a piece is on `beat`, and which way it faces. Only guards move.
+pub fn post(m: Museum, inside: u64, p: Piece, beat: u64) -> Piece {
+    if p.kind != GUARD { return p }
+    let out: [u64; 3] = [p.tile, p.tile, p.tile]
+    for i in 1..3 { out[i] = ahead(m, inside, out[i - 1], p.facing) ?? out[i - 1] }
+    if beat < 3 { return Piece { kind: GUARD, tile: out[beat], facing: p.facing } }
+    // Walking back leaves the far end at once, even on a beat too short to need every step.
+    let steps: u64 = if out[2] != out[1] { 2 } else if out[1] != out[0] { 1 } else { 0 }
+    let back = beat - 3
+    Piece { kind: GUARD, tile: out[if back > steps { 0u64 } else { steps - back }], facing: (p.facing + 2) % 4 }
+}
+
+/// The tiles a piece lights from where it stands: its own, then a straight line ahead.
+pub fn light(m: Museum, inside: u64, p: Piece) -> u64 {
+    if p.kind == DOOR { return 0 }
+    let lit = bit(p.tile)
+    let at = p.tile
+    for _ in 0..(if p.kind == GUARD { TORCH } else { LENS }) {
+        let .Some(next) = ahead(m, inside, at, p.facing) else { return lit }
+        lit = lit | bit(next)
+        at = next
+    }
+    lit
+}

@@ -1,0 +1,103 @@
+namespace perfect_thief
+
+/// The heist: how a thief moves, when it is caught, and the search that tries every route.
+///
+/// Everyone moves at once, one tile or none per beat. A thief is caught when it ends a beat on a
+/// lit tile, or when it and a guard swap tiles, because they would meet on the way. Standing on
+/// the street or at the diamond is always safe, so a thief can wait there for a good moment.
+@derive(Copy, Eq, Hash)
+pub struct Thief { pub tile: u64, pub beat: u64, pub loot: bool }
+
+/// A thief's choices each beat: `0..4` step that way, `4` wait.
+pub const WAIT: u8 = 4
+
+/// A museum at night, with each beat's light worked out in advance.
+pub struct Heist {
+    pub museum: Museum,
+    pub pieces: Vec<Piece>,
+    pub unlocked: u64,
+    pub inside: u64,
+    pub lit: [u64; 6],
+}
+
+pub fn Heist.new(move museum: Museum, move pieces: Vec<Piece>) -> Heist {
+    let unlocked = unlocked(museum, pieces)
+    let inside = inside(museum, pieces)
+    let lit: [u64; 6] = [0u64, 0u64, 0u64, 0u64, 0u64, 0u64]
+    for beat in 0..BEATS {
+        for p in pieces { lit[beat] = lit[beat] | light(museum, inside, post(museum, inside, p, beat)) }
+    }
+    Heist { museum, pieces, unlocked, inside, lit }
+}
+
+/// Where `choice` takes the thief next beat, whether or not it is caught there.
+/// `.None` when a wall or a locked door is in the way.
+pub fn Heist.reach(h: Heist, t: Thief, choice: u8) -> Option<Thief> {
+    let tile = t.tile
+    if choice != WAIT {
+        let .Some(next) = ahead(h.museum, h.unlocked, t.tile, choice.to_u64()) else { return .None }
+        tile = next
+    }
+    .Some(Thief { tile, beat: (t.beat + 1) % BEATS, loot: t.loot || tile == h.museum.diamond })
+}
+
+/// Whether moving from `a` to `b` gets the thief caught.
+pub fn Heist.caught(h: Heist, a: Thief, b: Thief) -> bool {
+    if has(h.lit[b.beat], b.tile) { return true }
+    for p in h.pieces {
+        let meets = post(h.museum, h.inside, p, a.beat).tile == b.tile
+            && post(h.museum, h.inside, p, b.beat).tile == a.tile
+        if meets && a.tile != b.tile { return true }
+    }
+    false
+}
+
+/// The thief wins by carrying the diamond out of any entrance.
+pub fn Heist.escaped(h: Heist, t: Thief) -> bool { t.loot && has(h.museum.entrances, t.tile) }
+
+/// The heist as the `verify` model checker sees it: getting caught is simply not a legal move, and
+/// escaping is the thing that must never happen.
+impl verify.Model<Thief, u8> for Heist {
+    fn init(h: Self, mut out: Vec<Thief>) {
+        for tile in 0..64 {
+            if has(h.museum.entrances, tile) { out.push(Thief { tile, beat: 0, loot: false }) }
+        }
+    }
+
+    fn actions(_h: Self, _t: Thief, mut out: Vec<u8>) {
+        for choice in 0..5 { out.push(choice.to_u8()) }
+    }
+
+    fn step(h: Self, t: Thief, choice: u8) -> Option<Thief> {
+        let .Some(next) = h.reach(t, choice) else { return .None }
+        if h.caught(t, next) { .None } else { .Some(next) }
+    }
+
+    fn check(h: Self, t: Thief, mut broken: Vec<verify.FailureId>) {
+        if h.escaped(t) { broken.push(verify.FailureId.invariant("diamond", .Custom("stolen"))) }
+    }
+}
+
+/// More than the 64 tiles x 6 beats x 2 (with and without the diamond) that can exist, so the
+/// search never stops early. If it ever did, the answer would be `Bounded`, not a proof.
+pub const LIMIT: u64 = 1000
+
+/// Tries every route breadth first. `Violated` holds a shortest escape; `Proved` means none exists.
+/// The space holds every situation a thief reached, in the order the search found them.
+pub fn search(h: Heist) -> verify.Explored<Thief, u8, verify.Exact<Heist, Thief>> {
+    verify.spec<Heist, Thief, u8>(h.clone()).try_explore(.{ name: "heist", max_states: .Some(LIMIT) })
+}
+
+/// A shortest escape as the thief's situation on every beat from its entrance, if there is one.
+pub fn escape(h: Heist, found: verify.Proof<u8>) -> Option<Vec<Thief>> {
+    let .Violated { witness: .Trace { steps, root: .Some(root) }, .. } = found else { return .None }
+    let starts: Vec<Thief> = []
+    verify.Model.init(h, mut starts)
+    let t = starts[root]
+    let route: Vec<Thief> = [t]
+    for choice in steps {
+        t = h.reach(t, choice) ?? t
+        route.push(t)
+    }
+    .Some(route)
+}
