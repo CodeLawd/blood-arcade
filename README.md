@@ -1,5 +1,7 @@
 # Connect 4
 
+**[Play it here](https://blood-arcade.vercel.app/connect-4/index.html)**. It is one of the games in the [Blood Arcade](https://github.com/CodeLawd/blood-arcade).
+
 Connect 4 against Smirk, a smug robot. The board is its body, its head slides over the column it is
 thinking about, and when it has a forced win it tells you: "I win in 5 moves. Nothing you can do."
 
