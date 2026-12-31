@@ -1,0 +1,49 @@
+namespace memyself
+
+/// Whether the last tape's self gets out with the loot at some point in the loop.
+priv fn escapes(r: Room, tapes: [u32]) -> bool {
+    let w = begin(r, tapes.len())
+    for tick in 0..LOOP {
+        w = step(r, tapes.len(), w, keys_at(tapes, tick))
+        if won(r, tapes.len(), w) { return true }
+    }
+    false
+}
+
+test "following the hints robs every room with the fewest selves" {
+    let out: [u32; 1] = [0u32]
+    for n in 0..mm_rooms() {
+        let tapes: Vec<u32> = []
+        for used in 0..FEWEST[n.to_u64()] {
+            assert mm_hint(n, tapes, mut out) == FEWEST[n.to_u64()] - used
+            tapes.push(out[0])
+        }
+        assert escapes(room(n.to_u64()), tapes)
+    }
+}
+
+test "a hint works around a past self that did nothing" {
+    let out: [u32; 1] = [0u32]
+    assert mm_hint(0, [0u32], mut out) == 2
+}
+
+test "a hint says so when no selves are left to save the plan" {
+    let out: [u32; 1] = [0u32]
+    assert mm_hint(4, [0u32], mut out) == 0
+}
+
+test "a search that hits its limit proves nothing" {
+    assert solve(room(0), [], 1, 5) is .GaveUp
+}
+
+test "in the trust room, holding right the whole time is enough for the first self" {
+    let out: [u32; 1] = [0u32]
+    assert mm_hint(4, [tape("rrrrrrrrrr")], mut out) == 1
+}
+
+test "bad input is refused" {
+    let out: [u32; 1] = [0u32]
+    assert mm_room(99, mut out) == 0 && mm_room(0, mut out) == 0
+    assert mm_play(0, [], 0, mut out) == 0 && mm_play(0, [0u32], 11, mut out) == 0
+    assert mm_play(99, [0u32], 0, mut out) == 0 && mm_play(0, [0u32], 1, mut out) == 0
+}

@@ -1,0 +1,136 @@
+namespace memyself
+
+/// A tape from letters: `u r d l` to move, anything else to wait.
+fn tape(keys: str) -> u32 {
+    let t: u32 = 0
+    for i in 0..keys.len() {
+        let key = match keys.byte(i) { 'u' => UP, 'r' => RIGHT, 'd' => DOWN, 'l' => LEFT, _ => WAIT }
+        t = t | put_key(key, i)
+    }
+    t
+}
+
+/// The world after everybody has played the first `ticks` keys of their tape.
+priv fn after(r: Room, tapes: [u32], ticks: u64) -> World {
+    let w = begin(r, tapes.len())
+    for tick in 0..ticks { w = step(r, tapes.len(), w, keys_at(tapes, tick)) }
+    w
+}
+
+priv fn corridor() -> Room {
+    parse("""
+        #######
+        #S...L#
+        #######
+        """, 4)
+}
+
+priv fn door_room() -> Room {
+    parse("""
+        #######
+        #a....#
+        #S.A..#
+        #######
+        """, 4)
+}
+
+priv fn laser_room() -> Room {
+    parse("""
+        ###v###
+        #.....#
+        #S....#
+        #######
+        """, 4)
+}
+
+test "walls stop you and time still passes" {
+    let r = corridor()
+    let w = after(r, [tape("lu")], 2)
+    assert w.cell(0) == r.start && w.tick() == 2
+}
+
+test "selves walk through each other" {
+    let r = corridor()
+    let w = after(r, [tape("rrl"), tape(".rr")], 3)
+    assert w.cell(0) == r.start + 1 && w.cell(1) == r.start + 2
+}
+
+test "a door is open only while its button is held" {
+    let r = door_room()
+    assert open_doors(r, 1, after(r, [tape("ur")], 1)) == 1
+    assert open_doors(r, 1, after(r, [tape("ur")], 2)) == 0
+}
+
+test "somebody in the doorway keeps the door open" {
+    let r = door_room()
+    let w = after(r, [tape("u.d"), tape("rr")], 3)
+    assert r.tiles[w.cell(1)] == 'A' && open_doors(r, 2, w) == 1
+}
+
+test "a blocked past self bumps, then carries on with its next key" {
+    let r = door_room()
+    let shut = after(r, [tape("rrru")], 4)
+    let held = after(r, [tape("rrru"), tape("u")], 4)
+    assert shut.cell(0) == r.start + 1 - r.width
+    assert held.cell(0) == r.start + 3 - r.width
+}
+
+test "the current self takes the loot from a past self" {
+    let r = corridor()
+    let w = after(r, [tape("rrrrl"), tape(".rrr")], 4)
+    assert w.holder() == 1
+    // They meet by crossing or by sharing a tile. Either counts as a touch.
+    assert after(r, [tape("rrrrl"), tape(".rrr")], 5).holder() == 2
+    assert after(r, [tape("rrrrl"), tape(".rrrr")], 5).holder() == 2
+}
+
+test "past selves do not take loot from each other" {
+    let r = corridor()
+    assert after(r, [tape("rrrr"), tape(".rrrr"), 0], 5).holder() == 1
+}
+
+test "when everyone arrives together the current self gets the loot" {
+    assert after(corridor(), [tape("rrrr"), tape("rrrr"), tape("rrrr")], 4).holder() == 3
+}
+
+test "a zapped self stays put and shields the others" {
+    let r = laser_room()
+    let w = after(r, [tape("urrrr"), tape(".rrrr")], 5)
+    assert w.zapped(0) && w.cell(0) == r.start + 2 - r.width
+    assert !w.zapped(1) && w.cell(1) == r.start + 4
+}
+
+test "a laser zaps one self at most" {
+    let w = after(laser_room(), [tape("rr"), tape("rr")], 2)
+    assert w.zapped(0) && !w.zapped(1)
+}
+
+test "a zapped self still holds a button" {
+    let r = parse("""
+        ##v###
+        #Sb..#
+        ######
+        """, 4)
+    let w = after(r, [tape("rr")], 2)
+    assert w.zapped(0) && open_doors(r, 1, w) == 2
+}
+
+test "loot on the chute lands at the other end" {
+    let r = parse("""
+        #######
+        #SLi.o#
+        #######
+        """, 4)
+    let w = after(r, [tape("rr")], 2)
+    assert w.holder() == 0 && w.loot() == r.chute_out
+}
+
+test "only the current self can win" {
+    let r = parse("""
+        #####
+        #SLE#
+        #####
+        """, 4)
+    assert won(r, 1, after(r, [tape("rr")], 2))
+    assert !won(r, 2, after(r, [tape("rr"), 0], 2))
+}

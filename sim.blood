@@ -1,0 +1,201 @@
+namespace memyself
+
+// The rules. One tick is one second on the clock, and one step for everybody.
+//
+// Each tick, in this order:
+// 1. Everyone moves at once. Walls and shut doors stop you; other selves do not.
+// 2. Loot carried onto the chute slides out at the other end.
+// 3. The current self takes loot it touches, even from a past self. Otherwise the oldest does.
+// 4. Each laser zaps the first self in its path, who then stands there and shields the rest.
+//
+// A past self replays the keys you pressed, not the path you walked. If a door is shut this time
+// it bumps into it and carries on with its next key.
+
+/// Ticks in one loop.
+pub const LOOP: u64 = 10
+
+/// A key press. Four directions, or `0` to wait.
+pub const WAIT: u32 = 0
+pub const UP: u32 = 1
+pub const RIGHT: u32 = 2
+pub const DOWN: u32 = 3
+pub const LEFT: u32 = 4
+
+/// Everything that changes, packed into one number so the solver can store millions of them.
+///
+/// Byte `i` holds self `i`: its cell in 7 bits, then 1 bit that says it has been zapped.
+/// Byte 5 is the cell of loot on the floor. Bits `48..52` say who carries it (`0` nobody, else
+/// self + 1), and bits `52..56` count ticks.
+@derive(Copy, Eq)
+pub struct World { pub bits: u64 }
+
+priv const LOOT_AT: u64 = 40
+priv const HOLDER_AT: u64 = 48
+priv const TICK_AT: u64 = 52
+
+priv fn World.field(w: World, at: u64, mask: u64) -> u64 { (w.bits >> at) & mask }
+
+priv fn World.set(mut w: World, at: u64, mask: u64, value: u64) {
+    w.bits = (w.bits & ~(mask << at)) | (value << at)
+}
+
+pub fn World.cell(w: World, who: u64) -> u64 { w.field(who * 8, 127) }
+
+pub fn World.zapped(w: World, who: u64) -> bool { w.field(who * 8 + 7, 1) == 1 }
+
+/// Cell of the loot when it lies on the floor.
+pub fn World.loot(w: World) -> u64 { w.field(LOOT_AT, 127) }
+
+/// `0` when nobody carries the loot, else the carrier + 1.
+pub fn World.holder(w: World) -> u64 { w.field(HOLDER_AT, 15) }
+
+pub fn World.tick(w: World) -> u64 { w.field(TICK_AT, 15) }
+
+/// The start of a loop: every self stands on the start tile.
+pub fn begin(r: Room, crew: u64) -> World {
+    let w = World { bits: 0 }
+    for who in 0..crew { w.set(who * 8, 127, r.start) }
+    w.set(LOOT_AT, 127, r.loot)
+    w
+}
+
+/// The cell next to `cell` in direction `key`. Rooms are walled in, so this stays on the map.
+pub fn beside(r: Room, cell: u64, key: u32) -> u64 {
+    match key {
+        1 => cell - r.width,
+        2 => cell + 1,
+        3 => cell + r.width,
+        4 => cell - 1,
+        _ => cell,
+    }
+}
+
+/// The doors that are open, one bit per colour. A door stays open while somebody stands on its
+/// button, or in the doorway.
+pub fn open_doors(r: Room, crew: u64, w: World) -> u32 {
+    let open: u32 = 0
+    for who in 0..crew {
+        match r.tiles[w.cell(who)] {
+            'a' | 'A' => { open = open | 1 },
+            'b' | 'B' => { open = open | 2 },
+            'c' | 'C' => { open = open | 4 },
+            _ => {},
+        }
+    }
+    open
+}
+
+pub fn can_enter(r: Room, cell: u64, open: u32) -> bool {
+    match r.tiles[cell] {
+        '#' | '^' | 'v' | '<' | '>' => false,
+        'A' => open & 1 != 0,
+        'B' => open & 2 != 0,
+        'C' => open & 4 != 0,
+        _ => true,
+    }
+}
+
+/// The key that self `who` presses, from keys packed 3 bits each.
+pub fn key_at(keys: u32, at: u64) -> u32 { (keys >> (at.to_u32() * 3)) & 7 }
+
+/// `key` moved to place `at`, ready to combine with others.
+pub fn put_key(key: u32, at: u64) -> u32 { key << (at.to_u32() * 3) }
+
+/// What everyone presses at `tick`, one key for each tape.
+pub fn keys_at(tapes: [u32], tick: u64) -> u32 {
+    let keys: u32 = 0
+    for who in 0..tapes.len() { keys = keys | put_key(key_at(tapes[who], tick), who) }
+    keys
+}
+
+/// The world one tick later. `keys` holds one key for each self, self 0 in the lowest bits.
+pub fn step(r: Room, crew: u64, before: World, keys: u32) -> World {
+    let w = before
+    move_all(r, crew, mut w, keys)
+    let holder = w.holder()
+    if holder > 0 && r.tiles[w.cell(holder - 1)] == 'i' {
+        w.set(HOLDER_AT, 15, 0)
+        w.set(LOOT_AT, 127, r.chute_out)
+    }
+    take_loot(crew, before, mut w)
+    for laser in r.lasers { fire(r, crew, mut w, laser) }
+    w.set(TICK_AT, 15, before.tick() + 1)
+    w
+}
+
+priv fn move_all(r: Room, crew: u64, mut w: World, keys: u32) {
+    let open = open_doors(r, crew, w)
+    for who in 0..crew {
+        let to = beside(r, w.cell(who), key_at(keys, who))
+        if !w.zapped(who) && can_enter(r, to, open) { w.set(who * 8, 127, to) }
+    }
+}
+
+priv fn take_loot(crew: u64, before: World, mut w: World) {
+    let me = crew - 1
+    let holder = w.holder()
+    if holder > 0 {
+        if touching(before, w, me, holder - 1) && !w.zapped(me) { w.set(HOLDER_AT, 15, me + 1) }
+        return
+    }
+    // The current self has first pick, then the oldest.
+    for turn in 0..crew {
+        let who = (me + turn) % crew
+        if w.cell(who) == w.loot() && !w.zapped(who) {
+            w.set(HOLDER_AT, 15, who + 1)
+            return
+        }
+    }
+}
+
+/// Whether two selves share a tile, or just walked through each other.
+priv fn touching(before: World, now: World, a: u64, b: u64) -> bool {
+    now.cell(a) == now.cell(b) || (now.cell(a) == before.cell(b) && now.cell(b) == before.cell(a))
+}
+
+/// How many tiles a laser crosses before a wall, a shut door or a self stops it. The tile with the
+/// self in it counts.
+pub fn beam(r: Room, crew: u64, w: World, laser: u64) -> u64 {
+    let open = open_doors(r, crew, w)
+    let key = aim(r, laser)
+    let cell = beside(r, laser, key)
+    let length: u64 = 0
+    while can_enter(r, cell, open) {
+        length += 1
+        for who in 0..crew {
+            if w.cell(who) == cell { return length }
+        }
+        cell = beside(r, cell, key)
+    }
+    length
+}
+
+/// The direction a laser fires in, as a key.
+pub fn aim(r: Room, laser: u64) -> u32 {
+    match r.tiles[laser] {
+        '^' => UP,
+        '>' => RIGHT,
+        'v' => DOWN,
+        _ => LEFT,
+    }
+}
+
+/// Zaps one self at most: whoever is first in the beam, unless somebody there is zapped already.
+priv fn fire(r: Room, crew: u64, mut w: World, laser: u64) {
+    let cell = laser
+    for _ in 0..beam(r, crew, w, laser) { cell = beside(r, cell, aim(r, laser)) }
+    let victim = crew
+    for who in 0..crew {
+        if w.cell(who) == cell {
+            if w.zapped(who) { return }
+            if victim == crew { victim = who }
+        }
+    }
+    if victim < crew { w.set(victim * 8 + 7, 1, 1) }
+}
+
+/// You win when the current self, the newest one, stands on the exit with the loot.
+pub fn won(r: Room, crew: u64, w: World) -> bool {
+    let me = crew - 1
+    w.holder() == crew && r.tiles[w.cell(me)] == 'E' && !w.zapped(me)
+}

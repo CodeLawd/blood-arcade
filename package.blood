@@ -1,0 +1,9 @@
+/// Me, Myself and I: a time-loop heist whose rules, replays and solver all live in Blood.
+Package {
+    name: "memyself"
+    version: "0.1.0"
+    entry: "memyself.root"
+    deps: [Dep { name: "verify", source: .Blood, caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["mm_*"] }
+}
