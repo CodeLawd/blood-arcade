@@ -1,0 +1,89 @@
+namespace perfect_thief
+
+/// The chase: what the guards do from the moment somebody sees the thief until all is quiet again.
+///
+/// Being seen raises the alarm. Every guard, sleepers too, then runs to where the thief was last
+/// seen. They run as fast as the thief but stop for breath every fourth beat, the first one included.
+/// Once nobody has seen the thief for `ALARM` beats they give up and walk back to their rounds.
+///
+/// `ALARM` is how many beats out of sight it takes to lose the guards.
+pub const ALARM: u64 = 5
+
+/// Beats a guard runs between two stops for breath.
+pub const BREATH: u64 = 3
+
+/// The most watchers a place can have.
+pub const CREW: u64 = 6
+
+/// A guard who has left its round. `loose` is false for everyone still on theirs.
+@derive(Copy, Eq, Hash)
+pub struct Runner { pub loose: bool, pub tile: u64, pub facing: u64 }
+
+@derive(Eq, Hash)
+pub struct Chase {
+    /// Beats until the guards give up; `0` when nobody is after the thief.
+    pub alarm: u64,
+    /// Where the guards run to: the tile the thief was last seen on or slipping away to.
+    pub target: u64,
+    /// Beats until the next stop for breath; `0` when this is it.
+    pub breath: u64,
+    pub crew: [Runner; 6],
+}
+
+/// Nobody is after the thief and everyone is on their round.
+pub fn Chase.none() -> Chase {
+    let home = Runner { loose: false, tile: 0, facing: 0 }
+    Chase { alarm: 0, target: 0, breath: 0, crew: [home, home, home, home, home, home] }
+}
+
+/// How many beats of running each tile is from `goal`. `FAR` when there is no way.
+pub const FAR: u64 = 9999
+
+/// Guards have keys and walk through their own lasers. They only push into a plant they run to.
+pub fn distances(p: Place, goal: u64) -> Vec<u64> {
+    let far: Vec<u64> = []
+    for _ in p.marks { far.push(FAR) }
+    far[goal] = 0
+    let queue: Vec<u64> = [goal]
+    let head: u64 = 0
+    while head < queue.len() {
+        let tile = queue[head]
+        head += 1
+        for facing in 0..4 {
+            let .Some(next) = ahead(p, tile, facing) else { continue }
+            if far[next] != FAR || p.marks[next] == 'P' || is_camera(p, next) { continue }
+            far[next] = far[tile] + 1
+            queue.push(next)
+        }
+    }
+    far
+}
+
+/// One beat of running along `far` towards its goal, around the tiles in `taken`.
+pub fn run(p: Place, r: Runner, far: Vec<u64>, taken: Vec<u64>) -> Runner {
+    let best = r
+    let least = far[r.tile]
+    if least == 0 { return Runner { loose: true, tile: r.tile, facing: (r.facing + 1) % 4 } }
+    for facing in 0..4 {
+        let .Some(next) = ahead(p, r.tile, facing) else { continue }
+        if far[next] >= least || taken.contains(next) { continue }
+        least = far[next]
+        best = Runner { loose: true, tile: next, facing }
+    }
+    best
+}
+
+/// Whether someone on `from` who looks all around sees `tile`: a straight line with no wall and no
+/// locked door between them.
+pub fn in_view(p: Place, from: u64, tile: u64) -> bool {
+    for facing in 0..4 {
+        let at = from
+        loop {
+            if at == tile { return true }
+            let .Some(next) = ahead(p, at, facing) else { break }
+            if p.marks[next] == 'L' { break }
+            at = next
+        }
+    }
+    false
+}

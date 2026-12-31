@@ -38,6 +38,11 @@ pub fn post(p: Place, w: Watcher, beat: u64) -> Post {
     Post { tile, facing, reach: reach(p, tile, facing, if w.kind == CAMERA { LENS } else { TORCH }) }
 }
 
+/// What a guard with a torch lights from `tile`.
+pub fn torch(p: Place, tile: u64, facing: u64) -> Post {
+    Post { tile, facing, reach: reach(p, tile, facing, TORCH) }
+}
+
 priv fn reach(p: Place, tile: u64, facing: u64, most: u64) -> u64 {
     let at = tile
     for i in 0..most {

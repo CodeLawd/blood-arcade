@@ -1,10 +1,11 @@
 // Talks to the Blood module. Every rule and the search for a perfect heist happen in there; see
-// main.blood. The thief is a list of eight words that this side reads but never works out itself.
+// main.blood. The night is a list of words that this side reads but never works out itself.
 
 const LEVELS = 6
 const WAIT = 4
 const [GUARD, LOOKOUT, SLEEPER, CAMERA] = [1, 2, 3, 4]
-const [BLOCKED, FINE, CAUGHT, AWAY] = [0, 1, 2, 3]
+const [BLOCKED, FINE, CAUGHT, AWAY, SEEN] = [0, 1, 2, 3, 4]
+const ALARM = 5 // steps out of sight that it takes to lose the guards
 
 const Rules = {
   async load() {
@@ -48,12 +49,12 @@ const Rules = {
   },
 
   start(level) {
-    return this.call('pt_start', 16, level)
+    return this.call('pt_start', 32, level)
   },
 
-  // What one step does: { outcome, by, thief }. `by` is the watcher who caught it, or -1.
+  // What one step does: { outcome, by, thief }. `by` is the watcher who saw or caught it, or -1.
   step(level, thief, choice) {
-    const [outcome, by, ...after] = this.call('pt_step', 16, level, thief, choice)
+    const [outcome, by, ...after] = this.call('pt_step', 32, level, thief, choice)
     return { outcome, by: by - 1, thief: after }
   },
 
@@ -67,6 +68,7 @@ const Rules = {
   },
 
   // The shortest way to finish from here as a list of steps, or null when there is provably none.
+  // In a chase it is the shortest way to lose the guards.
   advise(level, thief) {
     const [verdict, ...steps] = this.call('pt_advise', 1024, level, thief)
     if (!verdict) throw new Error('The search gave no answer')
@@ -74,8 +76,9 @@ const Rules = {
   },
 }
 
-// Names for the eight words.
+// Names for the words. `alarm` counts down while the guards look for the thief. `crew` tells which of
+// them have left their rounds.
 function read(thief) {
-  const [tile, beat, loot, key, pan, panGone, outage, cold] = thief
-  return { tile, beat, loot: !!loot, key: !!key, pan: !!pan, panGone: !!panGone, outage, cold }
+  const [tile, beat, loot, key, pan, panGone, outage, cold, alarm, , , ...crew] = thief
+  return { tile, beat, loot: !!loot, key: !!key, pan: !!pan, panGone: !!panGone, outage, cold, alarm, crew }
 }

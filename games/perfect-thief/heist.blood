@@ -4,13 +4,14 @@ namespace perfect_thief
 ///
 /// Everyone moves at once, one tile or none per beat. After each beat, in this order:
 /// 1. A thief with the frying pan who meets a guard knocks it out. The pan breaks.
-/// 2. A thief who meets a guard, or stands in light or in a live laser, is caught. Plants hide it
-///    from light. The street, the diamond's case and door frames are always dark.
-/// 3. The thief picks up what it stands on, and presses a button it stands on.
-/// Meeting means ending on the same tile. They cannot pass through each other: a guard always looks
-/// at the tile it is about to step on, so a thief standing there was caught the beat before.
-@derive(Copy, Eq, Hash)
-pub struct Thief {
+/// 2. A thief who meets a guard without one is grabbed, and that ends the heist.
+/// 3. A thief in light or in a live laser is seen, and that starts a chase; see `Chase`. Plants hide
+///    it. The street, the diamond's case and door frames are dark, until guards run after the thief.
+/// 4. The thief picks up what it stands on, and presses a button it stands on.
+/// Meeting means ending on the same tile, or a runner and the thief trying to swap tiles. On its
+/// round a guard looks at the tile it is about to step on, so there a thief was seen a beat before.
+@derive(Eq, Hash)
+pub struct Night {
     pub tile: u64,
     pub beat: u64,
     pub loot: bool,
@@ -22,6 +23,7 @@ pub struct Thief {
     pub outage: u64,
     /// Watchers knocked out, one bit each.
     pub out_cold: u64,
+    pub chase: Chase,
 }
 
 /// A thief's choices each beat: `0..4` step that way, `4` wait.
@@ -31,13 +33,14 @@ pub const WAIT: u8 = 4
 pub const OUTAGE: u64 = 9
 
 /// What came of a step.
-@derive(Copy)
 pub enum Outcome {
-    /// A wall, a locked door or a sleeping guard is in the way. No time passes.
+    /// A wall, a locked door, a camera or a sleeping guard is in the way. No time passes.
     Blocked,
-    Fine(Thief),
-    /// Caught, with the watcher who saw it, or `.None` for a laser.
-    Caught { at: Thief, by: Option<u64> },
+    Fine(Night),
+    /// The alarm goes off, with the watcher who saw the thief, or `.None` for a laser.
+    Seen { at: Night, by: Option<u64> },
+    /// The heist is over, with the guard who did it.
+    Grabbed { at: Night, by: u64 },
 }
 
 /// A place with every watcher's round worked out in advance: `posts[watcher * ROUND + beat]`.
@@ -51,65 +54,103 @@ pub fn Heist.new(move place: Place) -> Heist {
     Heist { place, posts }
 }
 
-pub fn Heist.start(h: Heist) -> Thief {
-    Thief {
+pub fn Heist.start(h: Heist) -> Night {
+    Night {
         tile: h.place.start, beat: 0, loot: false, key: false, pan: false, pan_gone: false,
-        outage: 0, out_cold: 0,
+        outage: 0, out_cold: 0, chase: Chase.none(),
     }
 }
 
-pub fn Heist.at(h: Heist, watcher: u64, beat: u64) -> Post { h.posts[watcher * ROUND + beat % ROUND] }
+/// Where a watcher is and what it lights, on its round or off it.
+pub fn Heist.at(h: Heist, n: Night, watcher: u64) -> Post {
+    let r = n.chase.crew[watcher]
+    if !r.loose { return h.posts[watcher * ROUND + n.beat % ROUND] }
+    torch(h.place, r.tile, r.facing)
+}
 
-/// Whether a watcher is on duty as things stand for `t`.
-pub fn Heist.awake(h: Heist, t: Thief, watcher: u64) -> bool {
-    if (t.out_cold >> watcher) & 1 == 1 { return false }
+/// Whether a watcher is on duty as things stand.
+pub fn Heist.awake(h: Heist, n: Night, watcher: u64) -> bool {
+    if (n.out_cold >> watcher) & 1 == 1 { return false }
     match h.place.watchers[watcher].kind {
-        SLEEPER => t.loot,
-        CAMERA => t.outage == 0,
+        SLEEPER => n.loot || n.chase.crew[watcher].loose,
+        CAMERA => n.outage == 0,
         _ => true,
     }
 }
 
-/// The same thief one beat later, before anything happens to it.
-pub fn Heist.later(_h: Heist, t: Thief) -> Thief {
-    let next = t
-    next.beat = (t.beat + 1) % ROUND
-    if t.outage > 0 { next.outage = t.outage - 1 }
+/// Whether everyone is back on their rounds and nobody is after the thief.
+pub fn Heist.quiet(h: Heist, n: Night) -> bool {
+    for i in 0..h.place.watchers.len() { if n.chase.crew[i].loose { return false } }
+    n.chase.alarm == 0
+}
+
+/// The same night one beat later, with everyone but the thief moved.
+pub fn Heist.later(h: Heist, n: Night) -> Night {
+    let next = n.clone()
+    next.beat = (n.beat + 1) % ROUND
+    if n.outage > 0 { next.outage = n.outage - 1 }
+    if h.quiet(n) { return next }
+    if n.chase.alarm > 0 { h.pursue(n, mut next) } else { h.go_home(n, mut next) }
     next
 }
 
-pub fn Heist.step(h: Heist, t: Thief, choice: u8) -> Outcome {
+priv fn Heist.pursue(h: Heist, n: Night, mut next: Night) {
+    if n.chase.breath == 0 {
+        next.chase.breath = BREATH
+        return
+    }
+    next.chase.breath = n.chase.breath - 1
+    let far = distances(h.place, n.chase.target)
+    // Nobody steps where a colleague stands, so they come at the thief from more than one side.
+    let taken: Vec<u64> = []
+    for i in 0..h.place.watchers.len() { if n.chase.crew[i].loose { taken.push(n.chase.crew[i].tile) } }
+    for i in 0..h.place.watchers.len() {
+        if !n.chase.crew[i].loose { continue }
+        next.chase.crew[i] = run(h.place, n.chase.crew[i], far, taken)
+        taken.push(next.chase.crew[i].tile)
+    }
+}
+
+/// Everyone walks to where their round begins and joins it as soon as it comes by.
+priv fn Heist.go_home(h: Heist, n: Night, mut next: Night) {
+    for i in 0..h.place.watchers.len() {
+        if !n.chase.crew[i].loose { continue }
+        let w = h.place.watchers[i]
+        let r = n.chase.crew[i]
+        if r.tile != w.tile { r = run(h.place, r, distances(h.place, w.tile), []) }
+        let round = h.posts[i * ROUND + next.beat]
+        next.chase.crew[i] = if r.tile == round.tile { Chase.none().crew[i] } else { r }
+    }
+}
+
+pub fn Heist.step(h: Heist, n: Night, choice: u8) -> Outcome {
     let p = h.place
-    let next = h.later(t)
+    let next = h.later(n)
     if choice != WAIT {
-        let .Some(tile) = ahead(p, t.tile, choice.to_u64()) else { return .Blocked }
-        if p.marks[tile] == 'L' && !t.key { return .Blocked }
+        let .Some(tile) = ahead(p, n.tile, choice.to_u64()) else { return .Blocked }
+        if p.marks[tile] == 'L' && !n.key { return .Blocked }
+        if is_camera(p, tile) { return .Blocked }
         next.tile = tile
     }
 
     for i in 0..p.watchers.len() {
+        let there = h.at(next, i).tile == next.tile
         if !h.awake(next, i) {
-            // Nobody climbs over a sleeping guard or a camera. One knocked out is easy to step over.
-            let solid = (next.out_cold >> i) & 1 == 0 && h.at(i, next.beat).tile == next.tile
-            if solid { return .Blocked }
+            // Nobody climbs over a sleeping guard. One knocked out is easy to step over.
+            if there && (next.out_cold >> i) & 1 == 0 { return .Blocked }
             continue
         }
-        if h.at(i, next.beat).tile != next.tile { continue }
-        if !next.pan || p.watchers[i].kind == CAMERA { return .Caught { at: next, by: .Some(i) } }
+        let r = n.chase.crew[i]
+        let swapped = r.loose && r.tile == next.tile && h.at(next, i).tile == n.tile
+        if !there && !swapped { continue }
+        if !next.pan { return .Grabbed { at: next, by: i } }
         next.pan = false
         next.out_cold = next.out_cold | (1u64 << i)
+        next.chase.crew[i] = Chase.none().crew[i]
     }
 
+    let seen = h.sees(next)
     let mark = p.marks[next.tile]
-    if mark == 'Z' && next.outage == 0 { return .Caught { at: next, by: .None } }
-    if mark != 'P' {
-        for i in 0..p.watchers.len() {
-            if h.awake(next, i) && lights(p, h.at(i, next.beat), next.tile) {
-                return .Caught { at: next, by: .Some(i) }
-            }
-        }
-    }
-
     if mark == 'D' { next.loot = true }
     if mark == 'K' { next.key = true }
     if mark == 'F' && !next.pan_gone {
@@ -117,33 +158,68 @@ pub fn Heist.step(h: Heist, t: Thief, choice: u8) -> Outcome {
         next.pan_gone = true
     }
     if mark == 'B' { next.outage = OUTAGE }
-    .Fine(next)
+
+    let .Some(by) = seen else {
+        if n.chase.alarm > 0 {
+            // They still see which way the thief slips out of sight.
+            if n.chase.alarm == ALARM { next.chase.target = next.tile }
+            next.chase.alarm = n.chase.alarm - 1
+        }
+        return .Fine(next)
+    }
+    next.chase.alarm = ALARM
+    next.chase.target = next.tile
+    if n.chase.alarm > 0 { return .Fine(next) }
+    next.chase.breath = 0
+    for i in 0..p.watchers.len() {
+        if p.watchers[i].kind == CAMERA || (next.out_cold >> i) & 1 == 1 { continue }
+        let post = h.at(next, i)
+        next.chase.crew[i] = Runner { loose: true, tile: post.tile, facing: post.facing }
+    }
+    .Seen { at: next, by: if by < p.watchers.len() { .Some(by) } else { .None } }
+}
+
+/// The first watcher who sees the thief, or the number of watchers when it is a laser.
+priv fn Heist.sees(h: Heist, n: Night) -> Option<u64> {
+    let p = h.place
+    if p.marks[n.tile] == 'P' { return .None }
+    for i in 0..p.watchers.len() {
+        if !h.awake(n, i) { continue }
+        let post = h.at(n, i)
+        // Running guards look all around and as far as the room goes.
+        if n.chase.alarm > 0 && n.chase.crew[i].loose && in_view(p, post.tile, n.tile) { return .Some(i) }
+        if lights(p, post, n.tile) { return .Some(i) }
+    }
+    if p.marks[n.tile] == 'Z' && n.outage == 0 { .Some(p.watchers.len()) } else { .None }
 }
 
 /// The thief wins by carrying the diamond to a way out.
-pub fn Heist.escaped(h: Heist, t: Thief) -> bool { t.loot && is_exit(h.place, t.tile) }
+pub fn Heist.escaped(h: Heist, n: Night) -> bool { n.loot && is_exit(h.place, n.tile) }
 
-/// The heist from one moment on, as the `verify` model checker sees it. Getting caught is not a
-/// legal step, and escaping is the thing that "must never happen": its shortest counterexample is a
-/// perfect heist.
-pub struct Search { pub heist: Heist, pub from: Thief }
+/// The night from one moment on, as the `verify` model checker sees it. Being seen or grabbed is not
+/// a legal step, and reaching the goal is the thing that "must never happen": its shortest
+/// counterexample is a perfect heist. In a chase the goal is to lose the guards first, and after
+/// that to stay out of sight until they are back on their rounds. Getting away is always as good.
+pub struct Search { pub heist: Heist, pub from: Night }
 
-impl verify.Model<Thief, u8> for Search {
-    fn init(s: Self, mut out: Vec<Thief>) { out.push(s.from) }
+impl verify.Model<Night, u8> for Search {
+    fn init(s: Self, mut out: Vec<Night>) { out.push(s.from.clone()) }
 
-    fn actions(_s: Self, _t: Thief, mut out: Vec<u8>) {
+    fn actions(_s: Self, _t: Night, mut out: Vec<u8>) {
         for choice in 0..5 { out.push(choice.to_u8()) }
     }
 
-    fn step(s: Self, t: Thief, choice: u8) -> Option<Thief> {
+    fn step(s: Self, t: Night, choice: u8) -> Option<Night> {
         match s.heist.step(t, choice) {
             .Fine(next) => .Some(next),
             _ => .None,
         }
     }
 
-    fn check(s: Self, t: Thief, mut broken: Vec<verify.FailureId>) {
-        if s.heist.escaped(t) { broken.push(verify.FailureId.invariant("diamond", .Custom("stolen"))) }
+    fn check(s: Self, t: Night, mut broken: Vec<verify.FailureId>) {
+        let h = s.heist
+        let done = if s.from.chase.alarm > 0 { t.chase.alarm == 0 } else { !h.quiet(s.from) && h.quiet(t) }
+        if done || h.escaped(t) { broken.push(verify.FailureId.invariant("diamond", .Custom("stolen"))) }
     }
 }
 
@@ -160,9 +236,9 @@ pub enum Advice {
     Unknown,
 }
 
-pub fn advise(h: Heist, from: Thief, limit: u64) -> Advice {
-    let search = Search { heist: h.clone(), from }
-    let found = verify.spec<Search, Thief, u8>(search).try_explore(.{ name: "heist", max_states: .Some(limit) })
+pub fn advise(h: Heist, from: Night, limit: u64) -> Advice {
+    let search = Search { heist: h.clone(), from: from.clone() }
+    let found = verify.spec<Search, Night, u8>(search).try_explore(.{ name: "heist", max_states: .Some(limit) })
     match found.verdict {
         .Violated { witness: .Trace { steps, .. }, .. } => .Go(steps.clone()),
         .Proved { .. } => .Hopeless { tried: found.space.states_len() },

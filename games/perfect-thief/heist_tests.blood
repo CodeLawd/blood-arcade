@@ -1,8 +1,8 @@
 namespace perfect_thief
 
 /// Follows `path` from the way in: `u r d l` step, `w` waits. Gives the end of it, or `.None` if
-/// the thief was caught or something was in the way.
-priv fn follow(h: Heist, path: str) -> Option<Thief> {
+/// the thief was seen or something was in the way.
+priv fn follow(h: Heist, path: str) -> Option<Night> {
     let t = h.start()
     for i in 0..path.len() {
         let .Fine(next) = h.step(t, choice_of(path.byte(i))) else { return .None }
@@ -33,7 +33,7 @@ priv fn shortest(plan: str) -> Option<u64> {
     }
 }
 
-test "a thief is caught where the beat ends in light" {
+test "a thief is seen where the beat ends in light" {
     // The camera lights tiles 6 to 9, below the thief.
     assert survives("S...#/#r..#", "rr")
     assert !survives("S...#/#r..#", "rrd")
@@ -54,7 +54,12 @@ test "a guard looks at the tile it is about to step on" {
     for level in 0..PLACES {
         let h = Heist.new(place(level))
         for i in 0..h.place.watchers.len() {
-            for beat in 0..ROUND { assert lights(h.place, h.at(i, beat), h.at(i, beat + 1).tile) }
+            let n = h.start()
+            for _ in 0..ROUND {
+                let next = h.later(n)
+                assert lights(h.place, h.at(n, i), h.at(next, i).tile)
+                n = next
+            }
         }
     }
 }
@@ -110,7 +115,7 @@ test "sleepers wake when the diamond is taken" {
     let h = Heist.new(read_plan("SD.p"))
     let .Fine(taken) = h.step(h.start(), 1) else { assert false }
     assert !h.awake(h.start(), 0) && h.awake(taken, 0)
-    assert h.step(taken, 1) is .Caught { .. }
+    assert h.step(taken, 1) is .Seen { .. }
 }
 
 test "nobody climbs over a sleeping guard" {
@@ -125,7 +130,7 @@ test "leaving needs the diamond, and uses the X when there is one" {
 }
 
 test "every place can be robbed, in exactly this many steps at best" {
-    let best: [u64; 6] = [18u64, 30u64, 42u64, 38u64, 44u64, 60u64]
+    let best: [u64; 6] = [22u64, 40u64, 47u64, 42u64, 41u64, 48u64]
     for level in 0..PLACES { assert shortest(plan_of(level)) == .Some(best[level]) }
 }
 

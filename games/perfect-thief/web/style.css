@@ -252,6 +252,7 @@ main {
 .shout.cool { color: #5a4bd6; }
 .count { font-size: 30px; -webkit-text-stroke: 6px #1b1436; paint-order: stroke fill; }
 .count.late { color: #ff8a9e; }
+.hunt { color: #1fa866; font-size: 28px; -webkit-text-stroke: 6px #fff; paint-order: stroke fill; }
 .dreams { color: #fff; font-size: 15px; }
 .dreams span { animation: drift 2s ease-in-out infinite; }
 .stars { font-size: 22px; }
@@ -275,6 +276,8 @@ header, #brief, #panel { position: relative; z-index: 1; }
   transition: opacity .35s;
 }
 .caught #stage::after, .away #stage::after { opacity: 1; }
+/* Red closes in from the edges while guards are after you. */
+.play.chased #stage::after { opacity: 1; background: radial-gradient(transparent 58%, #ff3d5e59); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }

@@ -4,7 +4,7 @@
 
 A lobby for three small browser games whose rules are written in [Blood](https://github.com/anomalyco/blood):
 
-- **[Perfect Thief](games/perfect-thief)**: steal the diamond without getting caught.
+- **[Perfect Thief](games/perfect-thief)**: steal the diamond unseen, or run when the guards spot you.
 - **[Me, Myself and I](games/me-myself-and-i)**: rob a vault with your past selves.
 - **[Connect 4](games/connect-4)**: beat a very smug robot.
 

@@ -3,7 +3,7 @@
 const PLACES = [
   {
     name: 'The Corner Museum', gem: '#7df3ff', loot: 'Blue Moon diamond',
-    goal: 'Steal the diamond, then get back out. Red tiles light up next!',
+    goal: 'Steal the diamond, then get back out. Stay off the red tiles!',
     wall: '#2f8f89', trim: '#4fbdb3', sky: '#3b5f86', front: '#1d6a70', floor: ['#3b3270', '#332b63'],
   },
   {
@@ -49,17 +49,17 @@ const PHEWS = ['Phew!', 'Too close!', 'Missed me!', 'So close!']
 const game = {
   level: 0,
   mode: 'play', // play, caught, away, show
-  moments: [], // everything since the start: { thief, look, cold }
+  moments: [], // everything since the start: { thief, look, cold, seen }
   steps: [], // the choices that led here
   queued: null, // a choice made while the last step was still playing
   held: null, // { choice, since } while a direction is held
   outcome: FINE,
   caughtAt: 0,
   perfect: [], // a shortest heist, from the search
-  finished: null, // the choices of the last finished heist
+  finished: null, // the last finished heist: { steps, count, seen }
   auto: null, // choices still to play while watching a perfect heist
   rival: null, // tiles of a friend's run
-  best: {}, // fewest steps, by level
+  best: {}, // the best run, by level: { count, seen }
   pars: [], // steps in a shortest heist, by level
   lastPhew: 0, // the step of the last near miss, so they stay special
 }
@@ -68,7 +68,7 @@ const game = {
 
 function load() {
   try {
-    const saved = JSON.parse(localStorage.perfectThief2 || '{}')
+    const saved = JSON.parse(localStorage.perfectThief3 || '{}')
     game.best = saved.best || {}
     Sound.muted = saved.muted || false
   } catch {
@@ -76,11 +76,17 @@ function load() {
   }
 }
 
-// Three stars for a perfect heist, two for a good one, one for getting away at all.
-function starsFor(level, count) {
-  if (!count) return 0
+// Three stars for a perfect heist, two for a good one, one for getting away at all. A thief who was
+// seen is never perfect.
+function starsFor(level, run) {
+  if (!run) return 0
   const par = game.pars[level]
-  return count <= par ? 3 : count <= par * 1.25 ? 2 : 1
+  return run.count <= par && !run.seen ? 3 : run.count <= par * 1.25 ? 2 : 1
+}
+
+function better(level, a, b) {
+  const more = starsFor(level, a) - starsFor(level, b)
+  return more > 0 || (more === 0 && a.count < b.count)
 }
 
 const allStars = () => PLACES.reduce((sum, _, level) => sum + starsFor(level, game.best[level]), 0)
@@ -88,7 +94,7 @@ const rankOf = stars => RANKS.find(([least]) => stars >= least)[1]
 
 function save() {
   try {
-    localStorage.perfectThief2 = JSON.stringify({ best: game.best, muted: Sound.muted })
+    localStorage.perfectThief3 = JSON.stringify({ best: game.best, muted: Sound.muted })
     // The lobby shows this line on the game's cabinet.
     if (allStars()) localStorage['arcade-perfect-thief'] = `${allStars()} of 18 stars · ${rankOf(allStars())}`
   } catch {
@@ -117,7 +123,7 @@ function openLevel(level, rival = null) {
 
 function restart() {
   game.mode = 'play'
-  game.moments = [moment(Rules.start(game.level), {})]
+  game.moments = [moment(Rules.start(game.level), {}, false)]
   game.steps = []
   game.auto = null
   game.queued = null
@@ -134,9 +140,10 @@ function restart() {
   drawLevels()
 }
 
-// A thief and everything the page needs to draw around it. `cold` remembers where guards fell.
-function moment(thief, cold) {
-  return { thief, cold, look: Rules.look(game.level, thief) }
+// A thief and everything the page needs to draw around it. `cold` remembers where guards fell, and
+// `seen` whether anyone has seen the thief so far.
+function moment(thief, cold, seen) {
+  return { thief, cold, seen, look: Rules.look(game.level, thief) }
 }
 
 function show(from, to) {
@@ -164,17 +171,17 @@ function step(choice) {
   Scene.place.kinds.forEach((_, i) => {
     if ((now.cold & ~was.cold) >> i & 1) cold[i] = now.tile
   })
-  const after = moment(thief, cold)
+  const after = moment(thief, cold, before.seen || outcome === SEEN)
   game.moments.push(after)
   game.steps.push(choice)
   game.outcome = outcome
   game.by = by
   // The light falls where you stood a moment ago.
-  game.phew = outcome === FINE && now.tile !== was.tile && Scene.danger.tiles.has(was.tile)
+  game.phew = outcome === FINE && !was.alarm && now.tile !== was.tile && Scene.danger.tiles.has(was.tile)
     && game.mode === 'play' && game.steps.length - game.lastPhew > 6
   show(before, after)
   moveRival()
-  Sound.step(game.steps.length, now.loot)
+  Sound.step(game.steps.length, now.loot || now.alarm)
 }
 
 function moveRival() {
@@ -214,12 +221,36 @@ function arrive() {
   if (was.outage === 1 && !now.outage) Sound.power(true)
   if (mark === 'P' && was.tile !== now.tile) Sound.rustle()
   if (game.outcome === AWAY) return away()
+  if (game.outcome === SEEN) raiseAlarm()
+  if (was.alarm && !now.alarm) {
+    Sound.phew()
+    Scene.shout(now.tile, 'Lost them!', 'good')
+  }
   if (game.phew) {
     game.lastPhew = game.steps.length
     Sound.phew()
     Scene.shout(now.tile, PHEWS[game.steps.length % PHEWS.length], 'cool', .8)
   }
   settle()
+}
+
+// Somebody saw the thief: now it has to run.
+function raiseAlarm() {
+  const kind = Scene.place.kinds[game.by]
+  game.held = null
+  game.queued = null
+  Scene.spotter = game.by
+  Scene.shout(kind ? here().look[game.by].tile : here().thief[0], kind === CAMERA ? 'Smile!' : kind ? 'HEY!' : 'ZAP!')
+  Scene.stage.shake(.12)
+  Sound.alarm()
+}
+
+function goalText(now) {
+  if (game.mode === 'show') return 'This is a perfect heist. Nobody can do it in fewer steps.'
+  if (now.alarm === ALARM) return now.loot ? 'Run for the way out, or shake them off!' : 'They saw you. Run! Get out of sight!'
+  if (now.alarm) return `They lost sight of you. Stay hidden for ${now.alarm} more!`
+  if (now.crew.some(Boolean)) return 'You lost them. They are walking back, so keep out of the light.'
+  return now.loot ? 'You have it! Now get out!' : PLACES[game.level].goal
 }
 
 // Brings the page up to date with where the thief now stands.
@@ -229,9 +260,8 @@ function settle() {
   showPanel(game.mode)
   $('steps').textContent = game.steps.length
   $('rewind').disabled = !game.steps.length
-  $('goal').textContent = game.mode === 'show'
-    ? 'This is a perfect heist. Nobody can do it in fewer steps.'
-    : now.loot ? 'You have it! Now get out!' : PLACES[game.level].goal
+  document.body.classList.toggle('chased', now.alarm > 0)
+  $('goal').textContent = goalText(now)
   $('bag').replaceChildren(...['key', 'pan'].filter(item => now[item]).map(item => BAG[item]))
   moveRival()
   findDanger(thief)
@@ -244,31 +274,30 @@ function findDanger(thief) {
   if (game.mode === 'play') {
     const { width } = Scene.place
     const stride = [-width, 1, width, -1]
-    for (const post of Rules.look(game.level, thief, true)) {
+    // In a chase they have seen you already, so only a grab counts.
+    const lights = read(thief).alarm ? [] : Rules.look(game.level, thief, true)
+    for (const post of lights) {
       if (!post.awake) continue
       for (let i = 0; i <= post.reach; i++) tiles.add(post.tile + stride[post.facing] * i)
     }
     for (let choice = 0; choice <= WAIT; choice++) {
       const next = Rules.step(game.level, thief, choice)
-      if (next.outcome === CAUGHT) steps.add(next.thief[0])
+      if (next.outcome === CAUGHT || next.outcome === SEEN) steps.add(next.thief[0])
     }
   }
   Scene.danger = { tiles, steps }
 }
 
 function caught() {
-  const kind = Scene.place.kinds[game.by]
-  const tile = here().thief[0]
   game.mode = 'caught'
   game.held = null
   game.queued = null
   game.caughtAt = performance.now()
   Object.assign(Scene, { mood: 'sad', spotter: game.by, danger: { tiles: new Set(), steps: new Set() } })
-  Scene.shout(kind ? here().look[game.by].tile : tile, kind === CAMERA ? 'Smile!' : kind ? 'HEY!' : 'ZAP!')
+  Scene.shout(here().thief[0], 'GOTCHA!')
   Scene.stage.shake(.2)
   Sound.caught()
-  $('goal').textContent = 'So close. Nobody saw that, right?'
-  $('caught-title').textContent = kind === CAMERA ? 'Caught on camera!' : kind ? 'Busted!' : 'Laser!'
+  $('goal').textContent = 'So close. Try another way round!'
   showPanel('caught')
 }
 
@@ -278,12 +307,16 @@ function away() {
   if (game.mode === 'show') {
     game.auto = null
   } else {
-    game.finished = [...steps]
-    game.best[level] = Math.min(steps.length, game.best[level] ?? Infinity)
+    game.finished = { steps: [...steps], count: steps.length, seen: here().seen }
+    if (!game.best[level] || better(level, game.finished, game.best[level])) {
+      const { count, seen } = game.finished
+      game.best[level] = { count, seen }
+    }
     save()
   }
-  const count = game.finished ? game.finished.length : steps.length
-  const stars = starsFor(level, count)
+  const run = game.finished ?? { count: steps.length, seen: false }
+  const { count, seen } = run
+  const stars = starsFor(level, run)
   const spare = count - perfect.length
   game.mode = 'away'
   Scene.danger = { tiles: new Set(), steps: new Set() }
@@ -295,19 +328,21 @@ function away() {
   showStars(stars)
   drawLevels()
   $('goal').textContent = `The ${PLACES[level].loot} is yours!`
-  $('away-title').textContent = spare ? 'You got away!' : 'The perfect heist!'
+  $('away-title').textContent = seen ? 'What an escape!' : spare ? 'You got away!' : 'The perfect heist!'
   const rank = rankOf(allStars())
   $('rank').textContent = rank === rankBefore ? `${rank} · ${allStars()} of 18 stars` : `New rank: ${rank}!`
   $('rank').classList.toggle('new', rank !== rankBefore)
   const race = game.rival && game.finished ? raceResult(count) : ''
-  $('away-text').textContent = race + (spare
+  $('away-text').textContent = race + (seen
+    ? `${count} steps, with guards on your tail. A perfect thief is never seen.`
+    : spare
     ? `${count} steps. ${spare < 4 ? `Only ${spare} too many!` : `A perfect thief needs ${perfect.length}.`}`
     : `${count} steps. Nobody can do it in fewer.`)
   const last = level === PLACES.length - 1
   $('next').textContent = last ? 'Share my heist' : 'Next heist'
   $('next').onclick = last ? share : () => { Sound.pick(); openLevel(level + 1) }
   $('share').hidden = last
-  $('watch').hidden = !spare
+  $('watch').hidden = !spare && !seen
   showPanel('away')
 }
 
@@ -331,12 +366,24 @@ function rewind() {
   settle()
 }
 
+// Back to the last moment when nobody was after the thief.
+function rewindChase() {
+  while (game.steps.length > 1 && read(game.moments.at(-2).thief).alarm) {
+    game.moments.pop()
+    game.steps.pop()
+  }
+  rewind()
+}
+
 function hint() {
   if (game.mode !== 'play' || Scene.glide < 1) return
   const way = Rules.advise(game.level, here().thief)
+  const chased = read(here().thief).alarm > 0
   Sound.pick()
   if (!way) {
-    $('goal').textContent = 'Every way out from here fails. Rewind a little!'
+    $('goal').textContent = chased
+      ? 'They have you cornered. Rewind a little!'
+      : 'Nobody gets out of here unseen. Rewind a little, or run for it!'
     return
   }
   let { thief } = here()
@@ -344,7 +391,8 @@ function hint() {
     thief = Rules.step(game.level, thief, choice).thief
     return thief[0]
   })
-  $('goal').textContent = way[0] === WAIT ? 'Wait a moment, then follow the dots.' : 'Follow the dots.'
+  $('goal').textContent = way[0] === WAIT ? 'Wait a moment, then follow the dots.'
+    : chased ? 'Follow the dots to lose them.' : 'Follow the dots.'
 }
 
 function watchPerfect() {
@@ -478,7 +526,7 @@ function readLink(hash) {
   for (const [i, letter] of [...letters].entries()) {
     const next = Rules.step(level, thief, LETTERS.indexOf(letter))
     if (next.outcome === AWAY) return i === letters.length - 1 ? { level, tiles: [...tiles, next.thief[0]] } : null
-    if (next.outcome !== FINE) return null
+    if (next.outcome !== FINE && next.outcome !== SEEN) return null
     thief = next.thief
     tiles.push(thief[0])
   }
@@ -488,10 +536,13 @@ function readLink(hash) {
 async function share(event) {
   const button = event.currentTarget
   const label = button.textContent
-  const run = game.finished || game.perfect
+  const run = game.finished?.steps || game.perfect
+  const seen = game.finished?.seen
   const spare = run.length - game.perfect.length
-  const dare = spare ? `Can you do it in ${run.length - 1}?` : 'Nobody can do it in fewer. Can you match me?'
-  const text = `I stole the ${PLACES[game.level].loot} in ${run.length} steps. ${dare}`
+  const dare = seen ? 'Can you do it without being seen?'
+    : spare ? `Can you do it in ${run.length - 1}?` : 'Nobody can do it in fewer. Can you match me?'
+  const how = seen ? 'with guards on my tail' : `in ${run.length} steps`
+  const text = `I stole the ${PLACES[game.level].loot} ${how}. ${dare}`
   const url = `${location.href.split('#')[0]}#${game.level + 1}-${run.map(choice => LETTERS[choice]).join('')}`
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ text, url })
@@ -548,6 +599,7 @@ $('rewind').onclick = rewind
 $('wait').onclick = () => step(WAIT)
 $('hint').onclick = hint
 $('retry').onclick = rewind
+$('unsee').onclick = rewindChase
 $('restart').onclick = restart
 $('again').onclick = restart
 $('watch').onclick = watchPerfect
@@ -561,7 +613,8 @@ function frame(now) {
   let extra = 0
   before = now
   Scene.seconds += passed / 1000
-  const alarmed = read(here().thief).loot && game.mode !== 'away' ? 1 : 0
+  const { loot, alarm } = read(here().thief)
+  const alarmed = (loot || alarm) && game.mode !== 'away' ? 1 : 0
   Scene.alarm += (alarmed - Scene.alarm) * Math.min(1, passed / 300)
   if (Scene.leaving) Scene.leaving = Math.min(1, Scene.leaving + passed / 700)
 

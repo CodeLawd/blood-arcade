@@ -49,6 +49,9 @@ const Sound = {
   power(on) { this.note(on ? 90 : 420, 0, .35, 'sawtooth', on ? 420 : 60, .07) },
   rewind() { this.note(300, 0, .16, 'sine', 900, .1) },
 
+  // Somebody saw you.
+  alarm() { for (let i = 0; i < 4; i++) this.note(i % 2 ? 740 : 988, i * .13, .13, 'square', undefined, .045) },
+
   caught() {
     this.note(880, 0, .1, 'square', 1200, .06)
     for (const [i, pitch] of [392, 370, 349, 262].entries()) this.note(pitch, .2 + i * .15, .2, 'sawtooth', pitch * .96, .06)

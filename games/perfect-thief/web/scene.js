@@ -20,11 +20,11 @@ const Scene = {
   from: null, // { thief, look, cold }
   to: null,
   glide: 1,
-  danger: { tiles: new Set(), steps: new Set() }, // tiles lit next beat; next steps that get you caught
+  danger: { tiles: new Set(), steps: new Set() }, // tiles lit next beat; next steps that get you seen or caught
   mood: 'sneak',
-  spotter: -1, // the watcher who caught you
+  spotter: -1, // the watcher who just saw or caught you
   leaving: 0, // 0 to 1 as the thief steps out into the street
-  alarm: 0, // 0 to 1 once the diamond is gone
+  alarm: 0, // 0 to 1 once the diamond is gone or guards are after you
   rival: null, // { from, to } tiles of a ghost running beside you
   trail: [], // tiles of a hint
   watchers: [], // everyone and everything that looks for you
@@ -348,7 +348,7 @@ const Scene = {
     }
   },
 
-  // Red tiles are lit on the next beat. A cross marks a neighbour that would get you caught.
+  // Red tiles are lit on the next beat. A cross marks a step that would get you seen or caught.
   drawDanger() {
     const ready = this.glide >= .75
     const { tiles, steps } = ready ? this.danger : NOTHING
@@ -379,8 +379,12 @@ const Scene = {
     const fell = to.cold[i]
     const down = fell !== undefined && glide > .5
     const goal = this.between(was.tile, fell ?? now.tile)
+    // Whoever grabs the thief stops beside it.
+    if (i === this.spotter && this.mood === 'sad') goal.x += .5
     const walking = was.tile !== now.tile && !down && glide < 1
     const spotted = i === this.spotter
+    const { alarm, crew } = read(to.thief)
+    const chasing = alarm > 0 && crew[i] > 0
     watcher.x = approach(watcher.x, goal.x, 24, seconds)
     watcher.z = approach(watcher.z, goal.z, 24, seconds)
     const facing = spotted ? Math.atan2(this.thiefAt.x - watcher.x, this.thiefAt.z - watcher.z)
@@ -400,7 +404,7 @@ const Scene = {
       root.rotation.x = LEAN + watcher.lying * (-Math.PI / 2 - LEAN)
       root.position.y = watcher.lying * .16 + (spotted ? Math.abs(Math.sin(time * 9)) * .12 : 0)
       root.position.z += watcher.lying * .38
-      watcher.move({ time, stride: watcher.stride, pace: walking ? 1 : 0, shocked: spotted })
+      watcher.move({ time, stride: watcher.stride, pace: walking ? 1 : 0, shocked: spotted || chasing })
       if (asleep && !watcher.dreams) {
         watcher.dreams = this.stage.label(down ? '💫' : 'z z z', down ? 'stars' : 'dreams',
           () => new THREE.Vector3(watcher.x, .5, watcher.z - .1))
@@ -465,6 +469,20 @@ const Scene = {
     thief.loot.scale.setScalar(approach(thief.loot.scale.x, mood === 'smug' ? 1.5 : 1, 6, seconds))
     thief.pan.visible = now.pan
     thief.move({ time, pace: at.pace, stride: at.stride, mood })
+    this.drawHunt(now, mood === 'sneak')
+  },
+
+  // Over a thief who slipped out of sight: how many steps are left to stay hidden.
+  drawHunt({ alarm }, playing) {
+    const counting = playing && alarm > 0 && alarm < ALARM
+    if (counting && !this.hunt) {
+      this.hunt = this.stage.label('', 'hunt', () => new THREE.Vector3(this.thiefAt.x, 1.45, this.thiefAt.z))
+    }
+    if (!counting && this.hunt) {
+      this.hunt.remove()
+      this.hunt = null
+    }
+    if (this.hunt) this.hunt.words.textContent = alarm
   },
 
   drawGhost(seconds) {
@@ -516,6 +534,7 @@ const Scene = {
   clearWords() {
     this.stage.clear()
     this.countdown = null
+    this.hunt = null
     for (const watcher of this.watchers) watcher.dreams = null
   },
 }

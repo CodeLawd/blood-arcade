@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Perfect Thief</title>
-<meta name="description" content="Sneak past the guards, steal the diamond, get out.">
+<meta name="description" content="Sneak past the guards, steal the diamond, get out. If they see you, run!">
 <meta name="theme-color" content="#17122e">
 <!-- notices -->
 <link rel="stylesheet" href="style.css">
@@ -40,9 +40,12 @@
     </div>
 
     <div id="caught" hidden>
-      <h2 id="caught-title"></h2>
-      <button id="retry" class="big">Rewind one step</button>
-      <button id="restart" class="link">Start over</button>
+      <h2>Busted!</h2>
+      <button id="unsee" class="big">Back to before they saw you</button>
+      <div class="row">
+        <button id="retry" class="link">Rewind one step</button>
+        <button id="restart" class="link">Start over</button>
+      </div>
     </div>
 
     <div id="away" hidden>

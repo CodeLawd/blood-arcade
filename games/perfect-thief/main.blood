@@ -3,24 +3,46 @@ namespace perfect_thief
 /// The functions the page calls. Each fills `out` and returns how many words it wrote, or `0` when
 /// the input makes no sense or `out` is too small.
 ///
-/// The page holds the thief as eight words and only ever passes them back:
-/// `[tile, beat, loot, key, pan, pan gone, outage, out cold]`.
-priv fn words_of(t: Thief) -> Vec<u32> {
-    [
-        word(t.tile), word(t.beat), flag(t.loot), flag(t.key), flag(t.pan), flag(t.pan_gone),
-        word(t.outage), word(t.out_cold),
+/// The page holds the night as `WORDS` words and only ever passes them back: `[tile, beat, loot,
+/// key, pan, pan gone, outage, out cold, alarm, target, breath, crew x6]`. A crew word is `0` for a
+/// watcher on its round, or else `1 + tile * 4 + facing`.
+const WORDS: u64 = 17
+
+priv fn words_of(n: Night) -> Vec<u32> {
+    let words: Vec<u32> = [
+        word(n.tile), word(n.beat), flag(n.loot), flag(n.key), flag(n.pan), flag(n.pan_gone),
+        word(n.outage), word(n.out_cold), word(n.chase.alarm), word(n.chase.target),
+        word(n.chase.breath),
     ]
+    for r in n.chase.crew { words.push(if r.loose { word(1 + r.tile * 4 + r.facing) } else { 0u32 }) }
+    words
 }
 
-priv fn thief_of(h: Heist, words: [u32]) -> Option<Thief> {
-    if words.len() != 8 { return .None }
-    let tile = words[0].to_u64()
-    if tile >= h.place.marks.len() || h.place.marks[tile] == '#' { return .None }
-    .Some(Thief {
+priv fn night_of(h: Heist, words: [u32]) -> Option<Night> {
+    if words.len() != WORDS { return .None }
+    let .Some(tile) = floor(h, words[0].to_u64()) else { return .None }
+    let .Some(target) = floor(h, words[9].to_u64()) else { return .None }
+    let chase = Chase.none()
+    chase.alarm = std.num.min(words[8].to_u64(), ALARM)
+    chase.target = target
+    chase.breath = std.num.min(words[10].to_u64(), BREATH)
+    for i in 0..CREW {
+        let code = words[11 + i].to_u64()
+        if code == 0 { continue }
+        if i >= h.place.watchers.len() { return .None }
+        let .Some(at) = floor(h, (code - 1) / 4) else { return .None }
+        chase.crew[i] = Runner { loose: true, tile: at, facing: (code - 1) % 4 }
+    }
+    .Some(Night {
         tile, beat: words[1].to_u64() % ROUND, loot: words[2] == 1, key: words[3] == 1,
         pan: words[4] == 1, pan_gone: words[5] == 1, outage: std.num.min(words[6].to_u64(), OUTAGE),
-        out_cold: words[7].to_u64(),
+        out_cold: words[7].to_u64(), chase,
     })
+}
+
+/// `tile`, if somebody could stand there. A chase that has not begun has target `0`, a wall.
+priv fn floor(h: Heist, tile: u64) -> Option<u64> {
+    if tile == 0 || (tile < h.place.marks.len() && h.place.marks[tile] != '#') { .Some(tile) } else { .None }
 }
 
 priv fn word(n: u64) -> u32 { (n & 0xffffffff).to_u32() }
@@ -44,30 +66,28 @@ pub fn pt_place(level: u32, mut out: [u32]) -> u32 {
     give(words, mut out)
 }
 
-/// The thief as the heist begins.
+/// The night as the heist begins.
 @export("pt_start")
 pub fn pt_start(level: u32, mut out: [u32]) -> u32 {
     give(words_of(Heist.new(place(level.to_u64())).start()), mut out)
 }
 
-/// One step. Writes `[outcome, by, thief x8]`: outcome `0` blocked, `1` fine, `2` caught, `3` got
-/// away. When caught, `by` is the watcher's number plus one, or `0` for a laser.
+/// One step. Writes `[outcome, by, night x17]`: outcome `0` blocked, `1` fine, `2` grabbed, `3` got
+/// away, `4` seen. `by` is the number plus one of the watcher who saw or grabbed the thief, or `0`
+/// for a laser.
 @export("pt_step")
-pub fn pt_step(level: u32, thief: [u32], choice: u32, mut out: [u32]) -> u32 {
+pub fn pt_step(level: u32, night: [u32], choice: u32, mut out: [u32]) -> u32 {
     let h = Heist.new(place(level.to_u64()))
-    let .Some(t) = thief_of(h, thief) else { return 0 }
+    let .Some(n) = night_of(h, night) else { return 0 }
     if choice > 4 { return 0 }
-    let words: Vec<u32> = match h.step(t, choice.to_u8()) {
-        .Blocked => [0u32, 0u32],
-        .Fine(next) => [if h.escaped(next) { 3u32 } else { 1u32 }, 0u32],
-        .Caught { by: .Some(who), .. } => [2u32, word(who + 1)],
-        .Caught { .. } => [2u32, 0u32],
+    let (outcome, by, after) = match h.step(n, choice.to_u8()) {
+        .Blocked => (0u32, 0u32, n),
+        .Fine(next) => (if h.escaped(next) { 3u32 } else { 1u32 }, 0u32, next),
+        .Grabbed { at, by } => (2u32, word(by + 1), at),
+        .Seen { at, by: .Some(who) } => (4u32, word(who + 1), at),
+        .Seen { at, .. } => (4u32, 0u32, at),
     }
-    let after = match h.step(t, choice.to_u8()) {
-        .Blocked => t,
-        .Fine(next) => next,
-        .Caught { at, .. } => at,
-    }
+    let words: Vec<u32> = [outcome, by]
     for w in words_of(after) { words.push(w) }
     give(words, mut out)
 }
@@ -75,13 +95,13 @@ pub fn pt_step(level: u32, thief: [u32], choice: u32, mut out: [u32]) -> u32 {
 /// What each watcher is doing: `[awake, tile, facing, reach]`. With `later` set, what it will be
 /// doing after the next beat, which is what the thief needs to know before stepping.
 @export("pt_look")
-pub fn pt_look(level: u32, thief: [u32], later: u32, mut out: [u32]) -> u32 {
+pub fn pt_look(level: u32, night: [u32], later: u32, mut out: [u32]) -> u32 {
     let h = Heist.new(place(level.to_u64()))
-    let .Some(now) = thief_of(h, thief) else { return 0 }
+    let .Some(now) = night_of(h, night) else { return 0 }
     let t = if later == 1 { h.later(now) } else { now }
     let words: Vec<u32> = []
     for i in 0..h.place.watchers.len() {
-        let post = h.at(i, t.beat)
+        let post = h.at(t, i)
         words.push(flag(h.awake(t, i)))
         words.push(word(post.tile))
         words.push(word(post.facing))
@@ -93,9 +113,9 @@ pub fn pt_look(level: u32, thief: [u32], later: u32, mut out: [u32]) -> u32 {
 /// The perfect way on from here. Writes `[1, steps...]`, or `[2, situations tried]` when the search
 /// proved there is no way left.
 @export("pt_advise")
-pub fn pt_advise(level: u32, thief: [u32], mut out: [u32]) -> u32 {
+pub fn pt_advise(level: u32, night: [u32], mut out: [u32]) -> u32 {
     let h = Heist.new(place(level.to_u64()))
-    let .Some(t) = thief_of(h, thief) else { return 0 }
+    let .Some(t) = night_of(h, night) else { return 0 }
     match advise(h, t, LIMIT) {
         .Go(steps) => {
             let words: Vec<u32> = [1u32]

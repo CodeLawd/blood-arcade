@@ -1,0 +1,177 @@
+namespace perfect_thief
+
+/// The night after `path`, seen or not. Fails when something is in the way or the thief is grabbed.
+priv fn after(h: Heist, path: str) -> Night {
+    let n = h.start()
+    for i in 0..path.len() {
+        n = match h.step(n, choice_of(path.byte(i))) {
+            .Fine(next) => next,
+            .Seen { at, .. } => at,
+            _ => { assert false },
+        }
+    }
+    n
+}
+
+test "being seen raises the alarm and starts a chase" {
+    let h = Heist.new(read_plan("S...<#"))
+    let .Seen { at, by } = h.step(h.start(), 1) else { assert false }
+    assert by == .Some(0)
+    assert at.chase.alarm == ALARM && at.chase.target == 1 && at.chase.crew[0].loose
+    assert !h.quiet(at)
+}
+
+test "guards run three beats and stop for breath on the fourth" {
+    let h = Heist.new(read_plan("S#######/..P....<"))
+    let n = after(h, "d")
+    assert n.chase.alarm == 0
+    n.chase = Chase { alarm: ALARM, target: 8, breath: 0, crew: n.chase.crew }
+    n.chase.crew[0] = Runner { loose: true, tile: 15, facing: 3 }
+    let tiles: Vec<u64> = []
+    let open = Heist.new(read_plan("S#######/.......<"))
+    for _ in 0..8 {
+        n = open.later(n)
+        tiles.push(n.chase.crew[0].tile)
+    }
+    assert tiles == [15, 14, 13, 12, 12, 11, 10, 9]
+}
+
+test "a guard who reaches the thief ends the heist" {
+    let h = Heist.new(read_plan("S..<"))
+    // The guard sees the thief at once, stops for breath, then takes it.
+    let .Grabbed { by, .. } = h.step(after(h, "rw"), 4) else { assert false }
+    assert by == 0
+}
+
+test "nobody slips past a running guard" {
+    let h = Heist.new(read_plan("S...<"))
+    let n = after(h, "rww")
+    assert n.tile == 1 && n.chase.crew[0].tile == 2
+    assert h.step(n, 1) is .Grabbed { .. }
+}
+
+test "the guards give up when nobody has seen the thief for a while, and go back to their rounds" {
+    let h = Heist.new(place(0))
+    let start = h.start()
+    let n = start
+    // Walk up the middle until the guard sees the thief.
+    for choice in [0u8, 0u8, 0u8, 0u8, 0u8, 0u8] {
+        match h.step(n, choice) {
+            .Seen { at, .. } => { n = at; break },
+            .Fine(next) => { n = next },
+            _ => {},
+        }
+    }
+    assert n.chase.alarm == ALARM
+    let .Go(hide) = advise(h, n, LIMIT) else { assert false }
+    for choice in hide { if h.step(n, choice) is .Fine(next) { n = next } }
+    assert n.chase.alarm == 0 && !h.quiet(n)
+    let .Go(lie_low) = advise(h, n, LIMIT) else { assert false }
+    for choice in lie_low { if h.step(n, choice) is .Fine(next) { n = next } }
+    assert h.quiet(n) && n.chase.crew == Chase.none().crew
+    // From here a perfect way on exists again.
+    assert advise(h, n, LIMIT) is .Go(_)
+}
+
+test "running guards look all around, but a plant hides whoever got in unseen" {
+    let p = read_plan("S.P/.#./..<")
+    assert in_view(p, 8, 2) && in_view(p, 8, 6) && !in_view(p, 8, 0)
+    let h = Heist.new(p)
+    let n = after(h, "r")
+    n.chase = Chase { alarm: 3, target: 6, breath: 0, crew: n.chase.crew }
+    n.chase.crew[0] = Runner { loose: true, tile: 8, facing: 3 }
+    let .Fine(hidden) = h.step(n, 1) else { assert false }
+    assert hidden.chase.alarm == 2 && hidden.chase.target == 6
+}
+
+test "guards who see the thief get into a plant come for it" {
+    let h = Heist.new(read_plan("SP...<"))
+    let n = h.start()
+    n.chase.alarm = ALARM
+    n.chase.crew[0] = Runner { loose: true, tile: 3, facing: 3 }
+    let .Fine(inside) = h.step(n, 1) else { assert false }
+    assert inside.chase.target == 1
+    let .Fine(near) = h.step(inside, 4) else { assert false }
+    assert h.step(near, 4) is .Grabbed { .. }
+}
+
+test "the alarm wakes sleepers, and cameras and lasers raise it" {
+    let h = Heist.new(read_plan("S.Z.#m"))
+    assert !h.awake(h.start(), 0)
+    let n = after(h, "r")
+    let .Seen { at, by } = h.step(n, 1) else { assert false }
+    assert by == .None && h.awake(at, 0)
+    let seen = Heist.new(read_plan("S..t#m"))
+    let .Seen { at: snapped, by: camera } = seen.step(seen.start(), 1) else { assert false }
+    assert camera == .Some(0) && !snapped.chase.crew[0].loose && snapped.chase.crew[1].loose
+}
+
+test "the pan works in a chase too" {
+    let h = Heist.new(read_plan("SF..<"))
+    let n = h.start()
+    let .Seen { at, .. } = h.step(n, 1) else { assert false }
+    assert at.pan
+    n = at
+    for _ in 0..6 { if h.step(n, 4) is .Fine(next) { n = next } }
+    assert !n.pan && n.out_cold == 1 && !n.chase.crew[0].loose
+}
+
+test "getting out with the diamond counts, guards or no guards" {
+    let h = Heist.new(read_plan("SD.<"))
+    let n = h.start()
+    let .Fine(rich) = h.step(n, 1) else { assert false }
+    rich.chase.alarm = ALARM
+    rich.chase.crew[0] = Runner { loose: true, tile: 3, facing: 3 }
+    let .Fine(out) = h.step(rich, 3) else { assert false }
+    assert h.escaped(out)
+}
+
+/// Checks every way to be seen for the first time in a place, from every quiet moment there is.
+priv fn always_a_way_out(level: u64) {
+    let h = Heist.new(place(level))
+    let known: std.Set<Night> = std.Set.new()
+    let queue: Vec<Night> = [h.start()]
+    known.insert(h.start())
+    let head: u64 = 0
+    let sightings: u64 = 0
+    while head < queue.len() {
+        let n = queue[head]
+        head += 1
+        for choice in 0..5 {
+            match h.step(n, choice.to_u8()) {
+                .Fine(next) => {
+                    if h.escaped(next) || known.contains(next) { continue }
+                    known.insert(next.clone())
+                    queue.push(next)
+                },
+                .Seen { at, .. } => {
+                    sightings += 1
+                    assert advise(h, at, LIMIT) is .Go(_)
+                },
+                _ => {},
+            }
+        }
+    }
+    assert sightings > 50
+}
+
+test "whoever is seen in the museum can still get away" { always_a_way_out(0) }
+test "whoever is seen in the palm house can still get away" { always_a_way_out(1) }
+test "whoever is seen in the castle can still get away" { always_a_way_out(2) }
+test "whoever is seen in the bank can still get away" { always_a_way_out(3) }
+test "whoever is seen in the pyramid can still get away" { always_a_way_out(4) }
+test "whoever is seen in the vault can still get away" { always_a_way_out(5) }
+
+test "the page gives back exactly the night it was given" {
+    let h = Heist.new(place(0))
+    let n = h.start()
+    for choice in [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 4u8, 4u8, 4u8] {
+        match h.step(n, choice) {
+            .Fine(next) => { n = next },
+            .Seen { at, .. } => { n = at },
+            _ => {},
+        }
+        assert night_of(h, words_of(n)) == .Some(n.clone())
+    }
+    assert n.chase.alarm > 0
+}

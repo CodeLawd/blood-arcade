@@ -153,7 +153,7 @@ const Art = {
     part(torch, drum(.052, .052, .01, 16), glow('#fff3b8', { opacity: 1 }), [0, -.153, 0])
 
     const mark = Art.shoutMark()
-    mark.position.y = 1.18
+    mark.position.y = 1.34
     root.add(mark)
 
     function move({ time, stride = 0, pace = 0, shocked = false }) {
