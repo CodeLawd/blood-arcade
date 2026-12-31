@@ -16,7 +16,12 @@ Each game is its own project. Put them next to this folder, build them, then run
 ./build.sh
 ```
 
-Open `dist/index.html`, or host the whole `dist` folder. Run it again whenever a game changes.
+Open `dist/index.html`, or host the whole `dist` folder. To run it at http://localhost:4321:
+
+```sh
+python3 -m http.server 4321 --bind 127.0.0.1 --directory dist
+```
+ Run it again whenever a game changes.
 If the games live elsewhere, set `GAMES=/path/to/folder`.
 
 ## Add a game
