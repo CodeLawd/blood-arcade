@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7c23c">
+<title>Connect 4 against a smug robot</title>
+<meta name="description" content="Connect 4 against a robot that tells you when you have already lost.">
+<meta property="og:title" content="Connect 4: can you beat the robot?">
+<meta property="og:description" content="Connect 4 against a robot that tells you when you have already lost.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="title">
+  <h1>Connect 4</h1>
+  <button id="mute" class="round" aria-pressed="false" aria-label="Mute sound">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>
+      <path class="waves" d="M16 9q2 3 0 6M18.5 6.5q4 5.5 0 11"/>
+      <path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/>
+    </svg>
+  </button>
+</header>
+
+<main class="stage" id="stage">
+  <div class="bubble" id="bubble">
+    <p id="line" aria-live="polite">Your move. Tap a column.</p>
+    <i class="tail"></i>
+  </div>
+
+  <div class="head" id="head" data-mood="smug" aria-hidden="true">
+    <svg viewBox="0 0 160 124">
+      <path class="spring" d="M80 96q-22 6 0 10t0 10t0 10t0 10t0 10"/>
+      <g class="skull">
+        <path class="antenna" d="M80 20V8"/>
+        <circle class="bulb" cx="80" cy="8" r="7"/>
+        <rect class="ear" x="4" y="46" width="16" height="32" rx="7"/>
+        <rect class="ear" x="140" y="46" width="16" height="32" rx="7"/>
+        <rect class="shell" x="14" y="18" width="132" height="96" rx="30"/>
+        <g class="eyes">
+          <g class="eye">
+            <circle class="white" cx="54" cy="56" r="20"/>
+            <circle class="pupil" cx="54" cy="56" r="9"/>
+            <path class="lid" d="M32 34h44v18l-44 4z"/>
+          </g>
+          <g class="eye">
+            <circle class="white" cx="106" cy="56" r="20"/>
+            <circle class="pupil" cx="106" cy="56" r="9"/>
+            <path class="lid" d="M84 34h44v14l-44 -2z"/>
+          </g>
+        </g>
+        <path class="crosses" d="M43 45l22 22M65 45l-22 22M95 45l22 22M117 45l-22 22"/>
+        <path class="mouth for-smug" d="M58 90q26 10 46 -10"/>
+        <path class="mouth for-think" d="M66 92h26"/>
+        <circle class="mouth filled for-shock" cx="80" cy="94" r="10"/>
+        <path class="mouth for-nervous" d="M54 92l9 -6l9 8l9 -8l9 8l9 -8l8 6"/>
+        <path class="mouth filled for-laugh" d="M50 82h60q-4 26 -30 26t-30 -26z"/>
+        <path class="mouth for-dead" d="M56 98q24 -18 48 0"/>
+        <path class="sweat" d="M136 34q-9 13 0 15q9 -2 0 -15z"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="board" id="board" role="group" aria-label="Board, 7 columns and 6 rows">
+    <div class="glow" id="glow"></div>
+    <div class="discs" id="discs"></div>
+    <div class="plate"></div>
+    <div class="disc you ghost" id="ghost"></div>
+    <div class="columns" id="columns"></div>
+  </div>
+  <p class="readout" id="readout">Ready</p>
+  <i class="arm left"></i>
+  <i class="arm right"></i>
+  <i class="foot left"></i>
+  <i class="foot right"></i>
+</main>
+
+<nav class="actions" aria-label="Game">
+  <button id="undo" disabled>Undo</button>
+  <button id="hint">Hint</button>
+  <button id="share" hidden>Share</button>
+  <button id="replay" hidden>Replay</button>
+  <button id="again" class="main">New game</button>
+</nav>
+
+<section class="options" aria-label="Settings">
+  <div class="choice" id="levels" role="group" aria-label="Difficulty">
+    <button data-value="0">Easy</button>
+    <button data-value="1">Medium</button>
+    <button data-value="2">Hard</button>
+  </div>
+  <div class="choice" id="starters" role="group" aria-label="Who starts">
+    <button data-value="you">You start</button>
+    <button data-value="robot">Robot starts</button>
+  </div>
+  <p class="credit">The robot's brain is written in <a href="https://github.com/anomalyco/blood">Blood</a>.</p>
+</section>
+
+<script type="text/plain" id="wasm" data-inline="smirk.wasm"></script>
+<script type="text/plain" id="worker-source" src="worker.js"></script>
+<script src="store.js"></script>
+<script src="sound.js"></script>
+<script src="robot.js"></script>
+<script src="board.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+/// Connect 4 against a robot. The rules and the robot's thinking are all in `src/`.
+Package {
+    name: "smirk"
+    version: "0.1.0"
+    entry: "smirk.root"
+    caps: []
+    ffi: Ffi { symbols: ["smirk_*"] }
+}

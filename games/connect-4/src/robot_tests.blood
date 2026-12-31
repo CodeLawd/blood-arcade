@@ -1,0 +1,108 @@
+namespace smirk
+
+priv fn choose(b: Board, level: Level, seed: u64, slice: u64, mut table: [u64]) -> Thought {
+    let t = BLANK
+    think(b, level, seed, slice, mut table, mut t)
+    t
+}
+
+test "every level takes a win in one and blocks yours" {
+    let table: Vec<u64> = Vec.filled(65536, 0)
+    let levels: [Level; 3] = [.Easy, .Medium, .Hard]
+    let wins: u64 = 0
+    let blocks: u64 = 0
+    for seed in 0..600 {
+        let b = random_position(seed, seed % 40)
+        let open = landings(b)
+        let win = open & threats(b.mine, b.all)
+        let block = open & threats(theirs(b), b.all)
+        for i in 0..3 {
+            let t = choose(b, levels[i], seed, 3000, mut table)
+            let cell = open & column_cells(t.col.to_u64())
+            assert cell != 0
+            if win != 0 {
+                wins += 1
+                assert cell & win != 0
+            } else if block != 0 {
+                blocks += 1
+                assert cell & block != 0
+            }
+        }
+    }
+    assert wins > 100 && blocks > 100
+}
+
+test "easy can hand you the cell you need, the others never do" {
+    let table: Vec<u64> = Vec.filled(65536, 0)
+    let gifts: u64 = 0
+    for seed in 0..2000 {
+        let b = random_position(seed, seed % 40)
+        if obvious(b) is .Some(_) { continue }
+        let safe = safe_moves(b)
+        if safe & column_cells(easy_move(b, seed)) == 0 { gifts += 1 }
+        assert safe & column_cells(choose(b, .Medium, seed, 0, mut table).col.to_u64()) != 0
+        assert safe & column_cells(choose(b, .Hard, seed, 3000, mut table).col.to_u64()) != 0
+    }
+    assert gifts > 5
+}
+
+test "once the robot announces a win, it wins at least that soon" {
+    let table: Vec<u64> = Vec.filled(65536, 0)
+    let kept: u64 = 0
+    for seed in 0..120 {
+        let b = random_position(seed, 10 + seed % 12)
+        let level = if seed % 2 == 0 { Level.Medium } else { Level.Hard }
+        let promise: u64 = 0
+        let state = seed
+        while outcome(b) == .Playing {
+            // A small budget, so that the promise also holds when Hard is cut short.
+            let t = choose(b, level, state, 20000, mut table)
+            if t.score.to_i64() > GUESS {
+                let disc = last_disc(t.score.to_i64())
+                assert promise == 0 || disc <= promise
+                promise = disc
+            } else {
+                assert promise == 0
+            }
+            b = drop(b, t.col.to_u64()) ?? b
+            if outcome(b) != .Playing { break }
+            // The other side answers with a random move that does not lose at once, if any.
+            state = mix(state)
+            let reply = if obvious(b) is .Some(c) { c.col } else { middlemost(safe_moves(b)) }
+            if state % 2 == 0 && landings(b) & column_cells(state % 7) != 0 { reply = state % 7 }
+            b = drop(b, reply) ?? b
+        }
+        if promise != 0 {
+            kept += 1
+            assert b.count <= promise && outcome(b) != .Draw
+        }
+    }
+    assert kept > 30
+}
+
+/// Points out of 100 for `a` against `b`, counting a draw as half. They take turns to start.
+priv fn match_up(a: Level, b: Level, games: u64) -> u64 {
+    let table: Vec<u64> = Vec.filled(65536, 0)
+    let points: u64 = 0
+    for game in 0..games {
+        let board = EMPTY
+        let a_first = game % 2 == 0
+        while outcome(board) == .Playing {
+            let a_to_move = (board.count % 2 == 0) == a_first
+            let t = choose(board, if a_to_move { a } else { b }, mix(game * 64 + board.count), 20000, mut table)
+            board = drop(board, t.col.to_u64()) ?? board
+        }
+        points += match outcome(board) {
+            .FirstWon => if a_first { 2u64 } else { 0u64 },
+            .SecondWon => if a_first { 0u64 } else { 2u64 },
+            _ => 1u64,
+        }
+    }
+    points * 50 / games
+}
+
+test "each level is clearly stronger than the one below" {
+    let medium = match_up(.Medium, .Easy, 100)
+    let hard = match_up(.Hard, .Medium, 30)
+    assert medium > 75 && hard > 75
+}

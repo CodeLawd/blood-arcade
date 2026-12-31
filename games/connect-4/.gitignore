@@ -1,0 +1,4 @@
+.blood/
+.DS_Store
+/dist/smirk.wasm
+/test/shots/

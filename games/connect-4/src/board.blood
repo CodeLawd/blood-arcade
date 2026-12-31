@@ -1,0 +1,142 @@
+namespace smirk
+
+/// The rules of four in a row on a board of 7 columns and 6 rows.
+///
+/// A set of discs is one `u64` with a bit per cell. Each column owns 7 bits, counted from the
+/// bottom: 6 cells and one spare bit that always stays empty. The spare bit stops a line from
+/// wrapping from the top of one column into the next.
+///
+///      6 13 20 27 34 41 48   <- spare
+///      5 12 19 26 33 40 47
+///      4 11 18 25 32 39 46
+///      3 10 17 24 31 38 45
+///      2  9 16 23 30 37 44
+///      1  8 15 22 29 36 43
+///      0  7 14 21 28 35 42
+pub const COLUMNS: u64 = 7
+pub const ROWS: u64 = 6
+pub const CELLS: u64 = 42
+priv const STRIDE: u64 = 7
+
+/// The bottom cell of every column.
+pub const BOTTOM: u64 = 0x40810204081
+/// All 42 real cells, without the spare bits.
+pub const FULL: u64 = 0xFDFBF7EFDFBF
+
+/// A position. `mine` belongs to the player whose turn it is.
+@derive(Copy, Eq)
+pub struct Board { pub mine: u64, pub all: u64, pub count: u64 }
+
+pub const EMPTY: Board = Board { mine: 0, all: 0, count: 0 }
+
+/// The discs of the player who is waiting.
+@inline
+pub fn theirs(b: Board) -> u64 { b.mine ^ b.all }
+
+/// The six cells of one column.
+@inline
+pub fn column_cells(col: u64) -> u64 { 0x3Fu64 << (col * STRIDE) }
+
+/// The cells a disc can land in now: one for each column that is not full.
+@inline
+pub fn landings(b: Board) -> u64 { (b.all + BOTTOM) & FULL }
+
+/// Plays one landing cell and hands the turn to the other player.
+@inline
+pub fn play(b: Board, cell: u64) -> Board {
+    Board { mine: theirs(b), all: b.all | cell, count: b.count + 1 }
+}
+
+/// Drops a disc into a column, or gives `.None` for a full or unknown column.
+pub fn drop(b: Board, col: u64) -> Option<Board> {
+    if col >= COLUMNS { return .None }
+    let cell = landings(b) & column_cells(col)
+    if cell == 0 { .None } else { .Some(play(b, cell)) }
+}
+
+/// The distance between neighbours in each direction: up, across, and the two diagonals.
+priv const DIRECTIONS: [u64; 4] = [1, 7, 6, 8]
+
+/// Every disc that is part of a line of four or more. `0` means no win.
+pub fn winning_line(discs: u64) -> u64 {
+    let line: u64 = 0
+    for i in 0..4 {
+        let step = DIRECTIONS[i]
+        let pairs = discs & (discs >> step)
+        let starts = pairs & (pairs >> (step * 2))
+        line = line | starts | (starts << step) | (starts << (step * 2)) | (starts << (step * 3))
+    }
+    line
+}
+
+/// The empty cells that would complete a line in one direction. The gap can be at either end
+/// of three discs, or between two discs and one.
+@inline
+@overflow(wrap)
+priv fn gaps(discs: u64, step: u64) -> u64 {
+    let after_two = (discs << step) & (discs << (step * 2))
+    let before_two = (discs >> step) & (discs >> (step * 2))
+    (after_two & ((discs << (step * 3)) | (discs >> step)))
+        | (before_two & ((discs >> (step * 3)) | (discs << step)))
+}
+
+/// Every empty cell that would give these discs four in a row, reachable now or not.
+@inline
+pub fn threats(discs: u64, all: u64) -> u64 {
+    let upright = (discs << 1) & (discs << 2) & (discs << 3)
+    (upright | gaps(discs, 7) | gaps(discs, 6) | gaps(discs, 8)) & FULL & ~all
+}
+
+/// The moves that do not lose at once. `0` means every move does.
+///
+/// Expects that the player to move cannot win right now; that move would come first.
+@inline
+pub fn safe_moves(b: Board) -> u64 {
+    let danger = threats(theirs(b), b.all)
+    let open = landings(b)
+    let must_block = open & danger
+    if must_block != 0 {
+        // Two cells to block at once cannot be done with one disc.
+        if must_block & (must_block - 1) != 0 { return 0 }
+        open = must_block
+    }
+    // A disc right below a dangerous cell would lift the other player into it.
+    open & ~(danger >> 1)
+}
+
+/// How a position stands. `First` made the first move of the game.
+@derive(Copy, Eq)
+pub enum Outcome { Playing, FirstWon, SecondWon, Draw }
+
+/// Only the player who just moved can have a new line, so only their discs are checked.
+pub fn outcome(b: Board) -> Outcome {
+    if winning_line(theirs(b)) != 0 {
+        return if b.count % 2 == 1 { .FirstWon } else { .SecondWon }
+    }
+    if b.count == CELLS { .Draw } else { .Playing }
+}
+
+/// Packs a position into one number: in each column, a marker bit sits on top of the discs, and
+/// below it a `1` is a disc of the first player and a `0` a disc of the second.
+pub fn encode(b: Board) -> u64 {
+    let first = if b.count % 2 == 0 { b.mine } else { theirs(b) }
+    first | (b.all + BOTTOM)
+}
+
+/// Reads a packed position. Gives `.None` for a number that `encode` cannot produce.
+pub fn decode(code: u64) -> Option<Board> {
+    if code >> (COLUMNS * STRIDE) != 0 { return .None }
+    let all: u64 = 0
+    let first: u64 = 0
+    for col in 0..COLUMNS {
+        let stack = (code >> (col * STRIDE)) & 0x7F
+        if stack == 0 { return .None }
+        let marker = 1u64 << (63 - std.u64.leading_zeros(stack))
+        all = all | ((marker - 1) << (col * STRIDE))
+        first = first | ((stack ^ marker) << (col * STRIDE))
+    }
+    let count = std.u64.popcount(all)
+    // The players take turns, so the first has as many discs as the second, or one more.
+    if std.u64.popcount(first) != (count + 1) / 2 { return .None }
+    .Some(Board { mine: if count % 2 == 0 { first } else { first ^ all }, all, count })
+}

@@ -1,0 +1,88 @@
+namespace smirk
+
+/// The slowest correct solver: tries every move to the end of the game, with no table, no
+/// pruning and no clever move order. Same scores as `search`.
+priv fn brute_force(b: Board) -> i64 {
+    if outcome(b) == .Draw { return 0 }
+    if outcome(b) != .Playing { return -win_at(b.count) }
+    let best = -WIN_BASE
+    for col in 0..COLUMNS {
+        if drop(b, col) is .Some(next) { best = std.num.max(best, -brute_force(next)) }
+    }
+    best
+}
+
+priv fn new_table() -> Vec<u64> { Vec.filled(65536, 0) }
+
+/// Deepens until settled, like Hard with no limit.
+priv fn solve(b: Board, mut table: [u64]) -> Thought {
+    let t = BLANK
+    while t.done == 0 { think(b, .Hard, 0, 1000000, mut table, mut t) }
+    t
+}
+
+test "search agrees with brute force on late positions" {
+    let table = new_table()
+    let wins: u64 = 0
+    let losses: u64 = 0
+    let draws: u64 = 0
+    for seed in 0..1500 {
+        let b = random_position(seed, 31 + seed % 11)
+        if outcome(b) != .Playing || b.count < 29 { continue }
+        let truth = brute_force(b)
+        let t = solve(b, mut table)
+        // Settled scores are exact, down to the number of moves.
+        assert t.score.to_i64() == truth
+        let .Some(next) = drop(b, t.col.to_u64()) else { assert false }
+        assert -brute_force(next) == truth
+        if truth > 0 { wins += 1 } else if truth < 0 { losses += 1 } else { draws += 1 }
+    }
+    // The sample covers every kind of answer.
+    assert wins > 20 && losses > 20 && draws > 20
+}
+
+test "a proof found by a shallow look is true" {
+    let table = new_table()
+    let proofs: u64 = 0
+    for seed in 0..400 {
+        let b = random_position(seed, 31 + seed % 9)
+        if outcome(b) != .Playing || b.count < 29 { continue }
+        let truth = brute_force(b)
+        for depth in 1..6 {
+            let tally = Tally { nodes: 0, limit: std.u64.MAX }
+            let c = best_move(b, depth, 7, mut table, mut tally)?
+            if c.score > GUESS {
+                proofs += 1
+                assert truth > GUESS && last_disc(c.score) >= last_disc(truth)
+            }
+            if c.score < -GUESS {
+                proofs += 1
+                assert truth < -GUESS && last_disc(c.score) <= last_disc(truth)
+            }
+        }
+    }
+    assert proofs > 100
+}
+
+test "a stopped search says so and can go on" {
+    let table = new_table()
+    let t = BLANK
+    think(EMPTY, .Hard, 0, 500, mut table, mut t)
+    assert t.done == 0 && t.nodes == 500 && t.depth > 0
+    let depth = t.depth
+    think(EMPTY, .Hard, 0, 200000, mut table, mut t)
+    assert t.depth > depth
+    let tally = Tally { nodes: 0, limit: 0 }
+    let stopped = try best_move(EMPTY, 1, 7, mut table, mut tally)
+    assert stopped is .Err(_)
+}
+
+test "table entries come back as they went in" {
+    let table = new_table()
+    let k = Known { col: 6, kind: EXACTLY, depth: 42, score: -57 }
+    let key = key_of(random_position(5, 20))
+    remember(mut table, key, k)
+    let r = recall(table, key)
+    assert r.col == 6 && r.kind == EXACTLY && r.depth == 42 && r.score == -57
+    assert recall(table, key_of(random_position(6, 20))).kind == 0
+}
