@@ -1,0 +1,137 @@
+namespace smirk
+
+/// The robot's three levels. Every level takes a win in one and blocks yours.
+@derive(Copy, Eq)
+pub enum Level { Easy, Medium, Hard }
+
+/// How many discs ahead Medium looks.
+priv const MEDIUM_DEPTH: u64 = 4
+/// Medium picks at random between moves whose scores are this close, so games differ.
+priv const MEDIUM_SLACK: i64 = 2
+/// Hard gives up looking deeper after this many positions, however long the page would wait.
+pub const HARD_LIMIT: u64 = 60000000
+
+/// What the robot is thinking. The page reads it while the search runs.
+@derive(Copy, Eq)
+@repr(C)
+pub struct Thought {
+    /// Positions checked so far.
+    pub nodes: u64
+    /// Discs looked ahead in the last finished round.
+    pub depth: u32
+    /// Best column so far, `0..7`.
+    pub col: u32
+    /// Its score; see `search.blood`.
+    pub score: i32
+    /// `0` still thinking, `1` made up its mind, `2` stopped at `HARD_LIMIT` without a full answer.
+    pub done: u32
+}
+
+pub const BLANK: Thought = Thought { nodes: 0, depth: 0, col: 0, score: 0, done: 0 }
+
+/// Thinks about `b` for at most `slice` more positions, then returns so the page can show
+/// progress or stop. Call again with the same thought to go on; the table keeps what was learnt.
+pub fn think(b: Board, level: Level, seed: u64, slice: u64, mut table: [u64], mut t: Thought) {
+    if t.done != 0 { return }
+    if t.depth == 0 {
+        if obvious(b) is .Some(c) {
+            settle(mut t, c)
+            return
+        }
+    }
+    match level {
+        .Easy => settle(mut t, Choice { col: easy_move(b, seed), score: 0 }),
+        .Medium => {
+            let tally = Tally { nodes: 0, limit: std.u64.MAX }
+            let c = medium_move(b, seed, mut table, mut tally) catch { OutOfBudget {} => easy_choice(b) }
+            t.depth = MEDIUM_DEPTH.to_u32()
+            t.nodes = tally.nodes
+            settle(mut t, c)
+        },
+        .Hard => deepen(b, slice, mut table, mut t),
+    }
+}
+
+priv fn settle(mut t: Thought, c: Choice) {
+    t.col = c.col.to_u32()
+    t.score = c.score.to_i32()
+    t.done = 1
+}
+
+/// Used only if a search without a limit could fail, which it cannot.
+priv fn easy_choice(b: Board) -> Choice { Choice { col: middlemost(safe_moves(b)), score: 0 } }
+
+/// Looks 1 disc ahead, then 2, then 3, until the answer is settled or the slice is used up. Each
+/// round leaves its best moves in the table, which makes the next round much faster.
+priv fn deepen(b: Board, slice: u64, mut table: [u64], mut t: Thought) {
+    let tally = Tally { nodes: 0, limit: slice }
+    let before = t.nodes
+    while t.done == 0 {
+        let depth = t.depth.to_u64() + 1
+        let first = if t.depth == 0 { 7 } else { t.col.to_u64() }
+        let found = try best_move(b, depth, first, mut table, mut tally)
+        t.nodes = before + tally.nodes
+        let .Ok(c) = found else { break }
+        t.depth = depth.to_u32()
+        t.col = c.col.to_u32()
+        t.score = c.score.to_i32()
+        if is_settled(b, depth, c.score) { t.done = 1 }
+    }
+    if t.done == 0 && t.nodes >= HARD_LIMIT { t.done = 2 }
+}
+
+/// Easy blocks a line it can see, but it never checks what its own disc allows next. That is its
+/// one deliberate weakness: it will happily give you the cell you were waiting for.
+pub fn easy_move(b: Board, seed: u64) -> u64 {
+    let open = landings(b)
+    let blocks = open & threats(theirs(b), b.all)
+    if blocks != 0 { return middlemost(blocks) }
+    // One ticket per cell, more for columns near the middle.
+    let total: u64 = 0
+    for col in 0..COLUMNS { total += tickets(open, col) }
+    let draw = mix(seed) % std.num.max(total, 1)
+    for col in 0..COLUMNS {
+        let mine = tickets(open, col)
+        if draw < mine { return col }
+        draw -= mine
+    }
+    middlemost(open)
+}
+
+priv fn tickets(open: u64, col: u64) -> u64 {
+    if open & column_cells(col) == 0 { return 0 }
+    if col < 4 { col + 1 } else { 7 - col }
+}
+
+/// Medium scores every safe move and picks one of the best few. A proven win or loss is never
+/// left to chance.
+pub fn medium_move(b: Board, seed: u64, mut table: [u64], mut tally: Tally) -> Choice fails { OutOfBudget } {
+    let scores: [i64; 7] = [-99i64, -99i64, -99i64, -99i64, -99i64, -99i64, -99i64]
+    let best: i64 = -99
+    let safe = safe_moves(b)
+    for col in 0..COLUMNS {
+        let cell = safe & column_cells(col)
+        if cell == 0 { continue }
+        scores[col] = score_move(b, cell, MEDIUM_DEPTH, mut table, mut tally)?
+        best = std.num.max(best, scores[col])
+    }
+    let bar = if is_proof(best) { best } else { std.num.max(best - MEDIUM_SLACK, -GUESS) }
+    let good: u64 = 0
+    for col in 0..COLUMNS { if scores[col] >= bar { good += 1 } }
+    let pick = mix(seed) % std.num.max(good, 1)
+    for col in 0..COLUMNS {
+        if scores[col] < bar { continue }
+        if pick == 0 { return Choice { col, score: scores[col] } }
+        pick -= 1
+    }
+    easy_choice(b)
+}
+
+/// Turns any seed into an even-looking number (SplitMix64).
+@overflow(wrap)
+priv fn mix(seed: u64) -> u64 {
+    let z = seed + 0x9E3779B97F4A7C15
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EB
+    z ^ (z >> 31)
+}

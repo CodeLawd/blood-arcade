@@ -1,0 +1,236 @@
+namespace smirk
+
+/// Finds good moves by looking ahead: alpha-beta search with a table of known positions.
+///
+/// Scores are from the view of the player to move. A score outside `-GUESS..=GUESS` is a proof:
+/// `64 - n` means "I complete a line with disc number `n` of the game, whatever you do", and the
+/// negative means the same for the other player. Scores inside that range are only a guess, except
+/// that a search which reaches the end of every game returns exactly `0` for a draw.
+priv const WIN_BASE: i64 = 64
+pub const GUESS: i64 = 20
+
+@inline
+pub fn win_at(disc: u64) -> i64 { WIN_BASE - disc.to_i64() }
+
+pub fn is_proof(score: i64) -> bool { score > GUESS || score < -GUESS }
+
+/// The disc number that ends the game, for a score that is a proof.
+pub fn last_disc(score: i64) -> u64 {
+    (WIN_BASE - (if score < 0 { -score } else { score })).to_u64()
+}
+
+/// The search checked as many positions as it was allowed to.
+@derive(Copy)
+pub struct OutOfBudget {}
+
+/// Counts positions checked, up to a limit.
+@derive(Copy)
+pub struct Tally { pub nodes: u64, pub limit: u64 }
+
+/// One table entry packed in a `u64`, from the low bits up: best column (3), kind (2), depth (6),
+/// score + 64 (7), and the part of the key that the slot number does not already tell (46).
+@derive(Copy)
+priv struct Known { col: u64, kind: u64, depth: u64, score: i64 }
+
+priv const AT_MOST: u64 = 1
+priv const AT_LEAST: u64 = 2
+priv const EXACTLY: u64 = 3
+priv const NOTHING: Known = Known { col: 0, kind: 0, depth: 0, score: 0 }
+
+/// Spreads a position over the table. Multiplying by an odd number can be undone, so different
+/// positions always keep different keys and the table can never mix two of them up.
+@inline
+@overflow(wrap)
+priv fn key_of(b: Board) -> u64 { ((b.mine + b.all + BOTTOM) * 0x1D8E4E27C47D1) & 0x1FFFFFFFFFFFF }
+
+/// Tables have a power-of-two length, so the top bits of the key pick the slot.
+@inline
+priv fn slot_of(key: u64, table: [u64]) -> u64 { key >> (49 - std.u64.trailing_zeros(table.len())) }
+
+@inline
+priv fn tag_of(key: u64) -> u64 { key & 0x3FFFFFFFFFFF }
+
+priv fn recall(table: [u64], key: u64) -> Known {
+    let e = table[slot_of(key, table)]
+    if e >> 18 != tag_of(key) { return NOTHING }
+    Known { col: e & 7, kind: (e >> 3) & 3, depth: (e >> 5) & 63, score: ((e >> 11) & 127).to_i64() - 64 }
+}
+
+priv fn remember(mut table: [u64], key: u64, k: Known) {
+    let packed = k.col | (k.kind << 3) | (k.depth << 5) | ((k.score + 64).to_u64() << 11)
+    table[slot_of(key, table)] = packed | (tag_of(key) << 18)
+}
+
+/// Cells in rows 1, 3 and 5, counted from the bottom. When the rest of the board fills up, the
+/// first player tends to get these and the second player the rows between them.
+priv const ODD_ROWS: u64 = 0x54A952A54A95
+priv const MIDDLE: u64 = 0x7E00000
+
+/// Guesses who is ahead without looking further: open lines of three, whether they are on a row
+/// that will suit their owner, and the middle column.
+pub fn guess(b: Board) -> i64 {
+    let mine = threats(b.mine, b.all)
+    let other = threats(theirs(b), b.all)
+    let my_rows = if b.count % 2 == 0 { ODD_ROWS } else { ~ODD_ROWS }
+    let lines = count(mine) - count(other)
+    let suited = count(mine & my_rows) - count(other & ~my_rows)
+    let middle = count(b.mine & MIDDLE) - count(theirs(b) & MIDDLE)
+    let sum = lines * 2 + suited * 3 + middle
+    if sum > GUESS { GUESS } else if sum < -GUESS { -GUESS } else { sum }
+}
+
+@inline
+priv fn count(cells: u64) -> i64 { std.u64.popcount(cells).to_i64() }
+
+/// Up to seven moves, most promising first.
+@derive(Copy)
+priv struct Moves { cells: [u64; 7], len: u64 }
+
+/// Columns from the middle out: middle discs take part in more lines.
+pub const MIDDLE_OUT: [u64; 7] = [3, 2, 4, 1, 5, 0, 6]
+
+/// Sorts moves by how many threats they create. `first`, the best column from an earlier look,
+/// goes to the front.
+priv fn order(b: Board, open: u64, first: u64) -> Moves {
+    let m = Moves { cells: [0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64], len: 0 }
+    let ranks: [u64; 7] = [0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64]
+    for i in 0..COLUMNS {
+        let col = MIDDLE_OUT[i]
+        let cell = open & column_cells(col)
+        if cell == 0 { continue }
+        let rank = if col == first { 99u64 } else { std.u64.popcount(threats(b.mine | cell, b.all | cell)) }
+        let at = m.len
+        while at > 0 && ranks[at - 1] < rank {
+            m.cells[at] = m.cells[at - 1]
+            ranks[at] = ranks[at - 1]
+            at -= 1
+        }
+        m.cells[at] = cell
+        ranks[at] = rank
+        m.len += 1
+    }
+    m
+}
+
+@inline
+pub fn column_of(cell: u64) -> u64 { std.u64.trailing_zeros(cell) / 7 }
+
+/// Scores a position by looking `depth` discs ahead. The result is exact between `alpha` and
+/// `beta`; outside them it only says "at most" or "at least" that much.
+///
+/// Expects that the player to move cannot win right now, which `safe_moves` keeps true.
+pub fn search(b: Board, depth: u64, alpha: i64, beta: i64, mut table: [u64], mut tally: Tally) -> i64
+    fails { OutOfBudget }
+{
+    if tally.nodes >= tally.limit { fail OutOfBudget {} }
+    tally.nodes += 1
+
+    let open = safe_moves(b)
+    if open == 0 { return -win_at(b.count + 2) }
+    // Neither player can win with the last two discs.
+    if b.count + 2 >= CELLS { return 0 }
+
+    // A forced reply costs no depth: following it is cheap and often uncovers a win.
+    let forced = open & (open - 1) == 0
+    if depth == 0 && !forced { return guess(b) }
+
+    // Nobody can win sooner than this, so do not ask for more.
+    let low = std.num.max(alpha, -win_at(b.count + 4))
+    let high = std.num.min(beta, win_at(b.count + 3))
+    if low >= high { return if alpha >= high { high } else { low } }
+
+    let key = key_of(b)
+    let known = recall(table, key)
+    if known.kind != 0 {
+        // A proven win or loss holds at any depth. Everything else must have looked far enough.
+        let deep = known.depth >= std.num.min(depth, CELLS - b.count)
+        let least = known.kind & AT_LEAST != 0 && (deep || known.score > GUESS)
+        let most = known.kind & AT_MOST != 0 && (deep || known.score < -GUESS)
+        if least && (known.score >= high || most) { return known.score }
+        if most && known.score <= low { return known.score }
+    }
+
+    let moves = order(b, open, if known.kind != 0 { known.col } else { 7 })
+    let next_depth = if forced { depth } else { depth - 1 }
+    let best = -WIN_BASE
+    let best_cell = moves.cells[0]
+    let floor = low
+    for i in 0..moves.len {
+        let next = play(b, moves.cells[i])
+        let score: i64 = 0
+        if i == 0 {
+            score = -search(next, next_depth, -high, -floor, mut table, mut tally)?
+        } else {
+            // Expect the first move to be best: only ask whether this one beats it.
+            score = -search(next, next_depth, -floor - 1, -floor, mut table, mut tally)?
+            if score > floor && score < high {
+                score = -search(next, next_depth, -high, -floor, mut table, mut tally)?
+            }
+        }
+        if score > best {
+            best = score
+            best_cell = moves.cells[i]
+        }
+        if score > floor { floor = score }
+        if floor >= high { break }
+    }
+
+    let kind = if best >= high { AT_LEAST } else if best <= low { AT_MOST } else { EXACTLY }
+    // Looking past the last disc is the same as looking at everything.
+    let seen = std.num.min(depth, CELLS - b.count)
+    remember(mut table, key, Known { col: column_of(best_cell), kind, depth: seen, score: best })
+    best
+}
+
+/// A move and what it is worth.
+@derive(Copy, Eq)
+pub struct Choice { pub col: u64, pub score: i64 }
+
+/// The move to play when there is nothing to think about: a win, or a lost position.
+pub fn obvious(b: Board) -> Option<Choice> {
+    let open = landings(b)
+    let wins = open & threats(b.mine, b.all)
+    if wins != 0 { return .Some(Choice { col: middlemost(wins), score: win_at(b.count + 1) }) }
+    if safe_moves(b) != 0 { return .None }
+    // Lost whatever we do. Still block one line, so that the other player has to see the second.
+    let blocks = open & threats(theirs(b), b.all)
+    .Some(Choice { col: middlemost(if blocks != 0 { blocks } else { open }), score: -win_at(b.count + 2) })
+}
+
+/// The column nearest the middle among these landing cells.
+pub fn middlemost(cells: u64) -> u64 {
+    for i in 0..COLUMNS {
+        if cells & column_cells(MIDDLE_OUT[i]) != 0 { return MIDDLE_OUT[i] }
+    }
+    MIDDLE_OUT[0]
+}
+
+/// The score of one safe move, looking `depth` discs ahead in total.
+pub fn score_move(b: Board, cell: u64, depth: u64, mut table: [u64], mut tally: Tally) -> i64
+    fails { OutOfBudget }
+{
+    if b.count + 1 >= CELLS { return 0 }
+    -search(play(b, cell), depth - 1, -WIN_BASE, WIN_BASE, mut table, mut tally)?
+}
+
+/// The best move, looking `depth >= 1` discs ahead. `first` is the column to try first.
+pub fn best_move(b: Board, depth: u64, first: u64, mut table: [u64], mut tally: Tally) -> Choice
+    fails { OutOfBudget }
+{
+    if obvious(b) is .Some(c) { return c }
+    let moves = order(b, safe_moves(b), first)
+    let best = Choice { col: column_of(moves.cells[0]), score: -WIN_BASE }
+    if b.count + 1 >= CELLS { return Choice { col: best.col, score: 0 } }
+    for i in 0..moves.len {
+        let next = play(b, moves.cells[i])
+        let score = -search(next, depth - 1, -WIN_BASE, -best.score, mut table, mut tally)?
+        if score > best.score { best = Choice { col: column_of(moves.cells[i]), score } }
+    }
+    best
+}
+
+/// True when looking deeper cannot change the answer: the whole game was searched, or the
+/// quickest forced win (or the slowest forced loss) is within the depth that was searched.
+pub fn is_settled(b: Board, depth: u64, score: i64) -> bool {
+    b.count + depth >= CELLS || (is_proof(score) && b.count + depth >= last_disc(score))
+}

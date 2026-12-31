@@ -1,0 +1,175 @@
+namespace smirk
+
+/// Plays a string of columns, `0` to `6`. Traps on an illegal move.
+pub fn played(moves: str) -> Board {
+    let b = EMPTY
+    for i in 0..moves.len() {
+        let next = drop(b, (moves.byte(i) - '0').to_u64())
+        assert next is .Some(_)
+        b = next ?? b
+    }
+    b
+}
+
+/// A slow referee that knows nothing about bit tricks: it walks from every cell in every direction.
+priv fn has_disc(discs: u64, col: i64, row: i64) -> bool {
+    if col < 0 || col > 6 || row < 0 || row > 5 { return false }
+    (discs >> (col * 7 + row).to_u64()) & 1 == 1
+}
+
+priv fn slow_line(discs: u64) -> u64 {
+    let line: u64 = 0
+    for start in 0..49 {
+        let col = (start / 7).to_i64()
+        let row = (start % 7).to_i64()
+        for way in 0..4 {
+            let dc: i64 = if way == 0 { 0 } else { 1 }
+            let dr: i64 = if way == 0 { 1 } else { way.to_i64() - 2 }
+            let cells: u64 = 0
+            let whole = true
+            for i in 0..4 {
+                let c = col + dc * i.to_i64()
+                let r = row + dr * i.to_i64()
+                if has_disc(discs, c, r) { cells = cells | (1u64 << (c * 7 + r).to_u64()) } else { whole = false }
+            }
+            if whole { line = line | cells }
+        }
+    }
+    line
+}
+
+test "every possible line of four wins, and any three of it do not" {
+    let lines: u64 = 0
+    for start in 0..49 {
+        for way in 0..4 {
+            let step = DIRECTIONS[way]
+            if start + step * 3 > 48 { continue }
+            let four = (1u64 << start) | (1u64 << (start + step)) | (1u64 << (start + step * 2)) | (1u64 << (start + step * 3))
+            // A line that touches a spare bit would leave the board or wrap to the next column.
+            if four & ~FULL != 0 { continue }
+            lines += 1
+            assert winning_line(four) == four
+            assert slow_line(four) == four
+            for i in 0..4 {
+                let gap = 1u64 << (start + step * i)
+                assert winning_line(four ^ gap) == 0
+                // An upright line can only be finished at the top.
+                if step > 1 || i == 3 { assert threats(four ^ gap, four ^ gap) & gap == gap }
+            }
+        }
+    }
+    // 21 upright, 24 across and 12 on each diagonal.
+    assert lines == 69
+}
+
+test "a line cannot wrap around an edge" {
+    // Top three cells of one column and the bottom of the next.
+    assert winning_line(column_cells(0) & (7u64 << 3) | (1u64 << 7)) == 0
+    // Two on the right edge and two on the left edge of the same row.
+    assert winning_line((1u64 << 35) | (1u64 << 42) | 1 | (1u64 << 7)) == 0
+}
+
+test "five in a row shows all five discs" {
+    let five = 1u64 | (1u64 << 7) | (1u64 << 14) | (1u64 << 21) | (1u64 << 28)
+    assert winning_line(five) == five
+}
+
+test "a full column refuses a seventh disc" {
+    let b = played("333333")
+    assert drop(b, 3) is .None
+    assert drop(b, 2) is .Some(_)
+    assert drop(b, 7) is .None
+    assert landings(b) & column_cells(3) == 0
+}
+
+test "a full board without a line is a draw" {
+    let b = drawn_board()
+    assert b.count == CELLS
+    assert landings(b) == 0
+    assert outcome(b) == .Draw
+}
+
+/// Plays legal moves that never make a line, trying again with the next seed when stuck.
+pub fn drawn_board() -> Board {
+    for seed in 0..100000 {
+        let b = random_position(seed, CELLS)
+        if b.count == CELLS { return b }
+    }
+    EMPTY
+}
+
+/// A position after up to `count` random moves in which nobody has won yet.
+pub fn random_position(seed: u64, count: u64) -> Board {
+    let b = EMPTY
+    let state = seed
+    while b.count < count {
+        state = mix(state)
+        // Skip winning moves, so that the game goes on.
+        let open = landings(b) & ~threats(b.mine, b.all)
+        if open == 0 { return b }
+        let skip = state % std.u64.popcount(open)
+        for _i in 0..skip { open = open & (open - 1) }
+        b = play(b, open & ~(open - 1))
+    }
+    b
+}
+
+test "fast rules agree with the slow referee on random games" {
+    for seed in 0..300 {
+        let b = random_position(seed, seed % 43)
+        assert outcome(b) == (if b.count == CELLS { Outcome.Draw } else { Outcome.Playing })
+        assert slow_line(b.mine) == 0 && slow_line(theirs(b)) == 0
+        let danger = threats(b.mine, b.all)
+        for col in 0..COLUMNS {
+            let .Some(next) = drop(b, col) else { continue }
+            let landed = next.all ^ b.all
+            assert winning_line(theirs(next)) == slow_line(theirs(next))
+            assert (danger & landed != 0) == (slow_line(theirs(next)) != 0)
+        }
+    }
+}
+
+test "safe moves are exactly the moves that do not lose at once" {
+    let checked: u64 = 0
+    for seed in 0..300 {
+        let b = random_position(seed, seed % 42)
+        // The function expects that there is no win to take first.
+        if landings(b) & threats(b.mine, b.all) != 0 { continue }
+        for col in 0..COLUMNS {
+            let .Some(next) = drop(b, col) else { continue }
+            let loses = false
+            for reply in 0..COLUMNS {
+                if drop(next, reply) is .Some(after) && outcome(after) != .Playing && outcome(after) != .Draw { loses = true }
+            }
+            checked += 1
+            assert (safe_moves(b) & column_cells(col) != 0) == !loses
+        }
+    }
+    assert checked > 500
+}
+
+test "positions survive packing, and nonsense is refused" {
+    for seed in 0..200 {
+        let b = random_position(seed, seed % 43)
+        assert decode(encode(b)) == .Some(b)
+    }
+    assert decode(0) is .None
+    assert decode(std.u64.MAX) is .None
+    // Two discs of the first player and none of the second.
+    assert decode(BOTTOM + 1 + 2) is .None
+}
+
+test "the exports follow the rules" {
+    let code = smirk_start()
+    let moves = "0101010"
+    for i in 0..moves.len() {
+        assert smirk_outcome(code) == 0
+        if i == 6 { assert smirk_wins(code, 0) == 8 }
+        code = smirk_drop(code, (moves.byte(i) - '0').to_u32())
+    }
+    assert smirk_outcome(code) == 1
+    assert smirk_line(code) == 15
+    assert smirk_drop(code, 3) == 0
+    assert smirk_drop(smirk_start(), 7) == 0
+    assert smirk_drop(12345, 0) == 0
+}
