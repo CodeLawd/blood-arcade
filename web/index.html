@@ -63,13 +63,13 @@
   </div>
 
   <div class="board" id="board" role="group" aria-label="Board, 7 columns and 6 rows">
-    <div class="discs" id="discs"></div>
     <div class="glow" id="glow"></div>
+    <div class="discs" id="discs"></div>
     <div class="plate"></div>
     <div class="disc you ghost" id="ghost"></div>
     <div class="columns" id="columns"></div>
   </div>
-  <p class="readout" id="readout">0 positions checked</p>
+  <p class="readout" id="readout">Ready</p>
   <i class="arm left"></i>
   <i class="arm right"></i>
   <i class="foot left"></i>
@@ -80,7 +80,7 @@
   <button id="undo" disabled>Undo</button>
   <button id="hint">Hint</button>
   <button id="share" hidden>Share</button>
-  <button id="replay" hidden>Watch replay</button>
+  <button id="replay" hidden>Replay</button>
   <button id="again" class="main">New game</button>
 </nav>
 
@@ -99,6 +99,7 @@
 
 <script type="text/plain" id="wasm" data-inline="smirk.wasm"></script>
 <script type="text/plain" id="worker-source" src="worker.js"></script>
+<script src="store.js"></script>
 <script src="sound.js"></script>
 <script src="robot.js"></script>
 <script src="board.js"></script>

@@ -1,7 +1,8 @@
 // Plays the built page in headless Chrome with real mouse and touch input: one win, one loss and
 // one draw, plus undo, hint, keyboard, sharing and replay. Run after ./build.sh:
 //
-//   node test/play.mjs
+//   node test/play.mjs            all of it, in three browsers at once
+//   node test/play.mjs phone      one part: desktop, phone or draw
 //
 // The player's moves come from the same Wasm module, loaded here a second time.
 import assert from 'node:assert/strict'
@@ -41,7 +42,36 @@ function scores(played) {
 const AIMS = {
   win: score => score,
   lose: score => -score,
-  draw: score => -Math.abs(score),
+}
+
+const FIXED_RANDOM = 0.5
+const FIXED_SEED = BigInt(FIXED_RANDOM * 2 ** 48)
+
+/**
+ * Finds your columns for a drawn game against Easy. With a fixed random number Easy always answers
+ * a position the same way, so random games can be tried here first, thousands a second.
+ */
+function planDraw() {
+  let state = 1
+  for (let game = 0; game < 500000; game += 1) {
+    let code = blood.smirk_start()
+    const yours = []
+    while (blood.smirk_outcome(code) === 0) {
+      let next = 0n
+      while (!next) {
+        state = (state * 48271) % 2147483647
+        next = blood.smirk_drop(code, state % 7)
+      }
+      yours.push(state % 7)
+      code = next
+      if (blood.smirk_outcome(code)) break
+      new Uint8Array(blood.memory.buffer, thought, 24).fill(0)
+      blood.smirk_think(code, 0, FIXED_SEED, 1, table, SLOTS, thought)
+      code = blood.smirk_drop(code, new DataView(blood.memory.buffer).getUint32(thought + 12, true))
+    }
+    if (blood.smirk_outcome(code) === 3) return yours
+  }
+  throw new Error('No drawn game found')
 }
 
 const idle = '["you", "over"].includes(game.turn)'
@@ -62,12 +92,6 @@ async function playTo(page, aim, name) {
     const options = scores(played)
     const value = option => AIMS[aim](option.score)
     const best = options.reduce((a, b) => (value(b) > value(a) ? b : a))
-    // A drawn game needs luck with the robot's moves; take a turn back when it slips away.
-    if (aim === 'draw' && Math.abs(best.score) > 20 && played.length > 8) {
-      const early = Math.min(6, played.length)
-      while (await page.evaluate('game.played.length') > early) await page.press('#undo')
-      continue
-    }
     await page.column(best.col)
     if (played.length === 12) await page.shot(`${name}-middle`)
   }
@@ -89,6 +113,24 @@ async function onPage(size, run) {
   } finally {
     await page.close()
   }
+}
+
+/** Every line Smirk can say has to fit in its bubble. */
+async function everyLineFits(page) {
+  const tooLong = await page.evaluate(`(() => {
+    const room = robot.bubble.clientHeight
+    const lines = Object.values(LINES).flatMap(entry => (typeof entry === 'function' ? entry(21) : entry))
+    const before = robot.line.textContent
+    robot.bubble.classList.add('loud')
+    const long = lines.filter(text => {
+      robot.line.textContent = text
+      return robot.line.offsetHeight > room
+    })
+    robot.bubble.classList.remove('loud')
+    robot.line.textContent = before
+    return long
+  })()`)
+  assert.deepEqual(tooLong, [])
 }
 
 async function desktop() {
@@ -131,6 +173,8 @@ async function phone() {
     const size = await page.evaluate('[document.documentElement.scrollWidth, document.documentElement.scrollHeight]')
     assert.deepEqual(size, [360, 640])
 
+    await everyLineFits(page)
+
     // Undo while the robot thinks, then a hint, which must not make the move itself.
     await choose(page, { level: 2 })
     await page.column(3)
@@ -160,8 +204,17 @@ async function phone() {
 
 async function draw() {
   await onPage({ width: 1024, height: 768 }, async page => {
+    await page.evaluate(`Math.random = () => ${FIXED_RANDOM}`)
     await choose(page, { level: 0 })
-    await ending(page, 'draw', 'draw', 'desktop-draw')
+    for (const col of planDraw()) {
+      await page.until(idle)
+      await page.column(col)
+    }
+    await page.until('game.turn === "over"')
+    assert.equal(await outcomeIn(page), 'draw')
+    assert.equal((await playedIn(page)).length, 42)
+    await page.shot('desktop-draw')
+    console.log(`ok desktop-draw: "${await page.evaluate('robot.lastSaid')}"`)
 
     // Keyboard only: a number key, then Enter on a focused column.
     await page.press('#again')
@@ -179,9 +232,17 @@ async function draw() {
     assert.deepEqual([played[0], played[2]], [1, 6])
     console.log('ok keyboard')
   })
+  await onPage({ width: 844, height: 390, touch: true }, async page => {
+    await everyLineFits(page)
+    const size = await page.evaluate('[document.documentElement.scrollWidth, document.documentElement.scrollHeight]')
+    assert.deepEqual(size, [844, 390])
+    console.log('ok phone on its side: fits')
+  })
 }
 
-const results = await Promise.allSettled([desktop(), phone(), draw()])
+const parts = { desktop, phone, draw }
+const chosen = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(parts)
+const results = await Promise.allSettled(chosen.map(name => parts[name]()))
 const failed = results.filter(result => result.status === 'rejected')
 failed.forEach(result => console.error(result.reason))
 process.exit(failed.length ? 1 : 0)

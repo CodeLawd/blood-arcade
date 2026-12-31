@@ -1,7 +1,7 @@
 // Every sound is made here from simple tones; there are no audio files.
 
 const sound = {
-  muted: localStorage.getItem('smirk-muted') === 'yes',
+  muted: store.read('muted') === true,
   context: null,
 
   /** One tone that slides from `from` to `to` hertz. */
@@ -62,6 +62,6 @@ const sound = {
 
   toggle() {
     this.muted = !this.muted
-    localStorage.setItem('smirk-muted', this.muted ? 'yes' : 'no')
+    store.write('muted', this.muted)
   },
 }

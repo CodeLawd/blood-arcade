@@ -152,6 +152,7 @@ button {
 
 .bubble {
   position: relative;
+  z-index: 10; /* Above the confetti. */
   height: 62px;
   display: grid;
   place-items: center;
@@ -259,6 +260,7 @@ button {
   content: "";
   position: absolute;
   inset: -1px;
+  border-radius: calc(var(--cell) * 0.24);
   background: var(--body);
   -webkit-mask: radial-gradient(circle, transparent 57%, #000 58.5%) 0 0 / calc(100% / 7) calc(100% / 6);
   mask: radial-gradient(circle, transparent 57%, #000 58.5%) 0 0 / calc(100% / 7) calc(100% / 6);
@@ -292,8 +294,8 @@ button {
 .laughing .robot .open, .crying .robot .sad { visibility: visible; }
 .laughing .robot .smirk, .crying .robot .smirk { visibility: hidden; }
 
-.over .disc { opacity: 0.42; transition: opacity 0.3s 0.2s; }
-.over .disc.winner { opacity: 1; }
+.over .discs .disc { opacity: 0.42; transition: opacity 0.3s 0.2s; }
+.over .discs .winner { opacity: 1; }
 .disc.winner::before { box-shadow: inset 0 0 0 calc(var(--cell) * 0.07) #fff; }
 .disc.winner { animation: hop 0.5s calc(var(--n) * 0.09s) 2 ease-in-out; }
 
@@ -327,14 +329,15 @@ button {
 .readout {
   position: relative;
   z-index: 1;
-  margin: calc(var(--pad) * -2) 0 0;
-  padding: calc(var(--pad) * 2 + 1px) 10px 8px;
+  margin: calc(var(--cell) * -0.4) 0 0;
+  padding: calc(var(--cell) * 0.4 + 4px) 10px 6px;
   border-radius: 0 0 calc(var(--cell) * 0.38) calc(var(--cell) * 0.38);
   background: var(--body-dark);
   color: var(--mint);
   text-align: center;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -380,7 +383,7 @@ button {
 .actions button {
   flex: 1 1 auto;
   min-height: 48px;
-  padding: 0 14px;
+  padding: 0 10px;
   border-radius: 16px;
   background: var(--cream);
   box-shadow: 0 4px 0 #c99520;
@@ -400,24 +403,41 @@ button {
 
 /* Wide screens: controls move beside the board, so the board can be tall. */
 @media (min-width: 900px), (min-width: 640px) and (max-height: 520px) {
-  :root { --cell: min((100vw - 520px) / 7, (100dvh - 170px) / 7.9, 92px); }
+  :root { --cell: min((100vw - 660px) / 7, (100dvh - 170px) / 7.9, 92px); }
   body {
     grid-template: "title stage actions" 1fr "options stage actions" auto / 1fr auto 1fr;
     align-content: center;
-    gap: 0 32px;
-    padding-inline: 32px;
+    gap: 0 96px;
+    padding-inline: 24px;
   }
   .title { width: auto; align-self: end; justify-self: end; gap: 16px; margin-bottom: 18px; }
   h1 { font-size: clamp(34px, 5vw, 60px); }
-  .stage { grid-row: 1 / 3; margin-bottom: 10px; }
+  .stage { grid-row: 1 / 3; align-self: center; margin-bottom: 10px; }
   .options { justify-self: end; justify-items: end; align-self: start; min-height: 50dvh; align-content: start; }
   .actions { grid-row: 1 / 3; align-self: center; justify-self: start; width: 160px; flex-direction: column; }
   .actions button { flex: none; }
 }
 @media (min-width: 640px) and (max-height: 520px) {
-  body { gap: 0 14px; padding: 6px 14px; }
-  .bubble { height: 44px; font-size: 14px; }
+  :root { --cell: min((100vw - 520px) / 7, (100dvh - 118px) / 7.9); }
+  body { gap: 0 18px; padding: 6px 14px; }
+  .arm { display: none; }
+  .bubble { height: 44px; margin-inline: -16px; padding: 4px 8px; font-size: 13px; }
+  .bubble.loud { font-size: 15px; }
+  .tail { margin-left: 8px; }
   .title { margin-bottom: 8px; }
+}
+
+/* Short phones: a little less of everything, so the board stays big. */
+@media (max-width: 639px) and (max-height: 700px) {
+  :root { --cell: min((100vw - 40px) / 7, (100dvh - 344px) / 7.3); }
+  body { gap: 6px; padding-block: 6px; font-size: 16px; }
+  .bubble { height: 52px; margin-inline: -20px; padding: 4px 10px; font-size: 15px; }
+  .bubble.loud { font-size: 17px; }
+  .tail { margin-left: 12px; }
+  .round { width: 40px; height: 40px; }
+  .actions button { min-height: 44px; }
+  .choice button { min-height: 36px; }
+  .options { gap: 5px; }
 }
 
 @keyframes pop { from { transform: scale(0.92); } }
@@ -436,10 +456,14 @@ button {
 @keyframes hop { 50% { transform: scale(1.08); } }
 @keyframes bob { from { transform: translateY(-5px); } to { transform: translateY(4px); } }
 @keyframes refuse { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
-@keyframes glow { from { opacity: 0.25; } to { opacity: 0.8; } }
+@keyframes glow { from { opacity: 0.45; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; transition-duration: 0.01s !important; }
+  *, *::before, *::after {
+    animation-duration: 0.01s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01s !important;
+  }
 }
 </style>
 </head>
@@ -496,13 +520,13 @@ button {
   </div>
 
   <div class="board" id="board" role="group" aria-label="Board, 7 columns and 6 rows">
-    <div class="discs" id="discs"></div>
     <div class="glow" id="glow"></div>
+    <div class="discs" id="discs"></div>
     <div class="plate"></div>
     <div class="disc you ghost" id="ghost"></div>
     <div class="columns" id="columns"></div>
   </div>
-  <p class="readout" id="readout">0 positions checked</p>
+  <p class="readout" id="readout">Ready</p>
   <i class="arm left"></i>
   <i class="arm right"></i>
   <i class="foot left"></i>
@@ -513,7 +537,7 @@ button {
   <button id="undo" disabled>Undo</button>
   <button id="hint">Hint</button>
   <button id="share" hidden>Share</button>
-  <button id="replay" hidden>Watch replay</button>
+  <button id="replay" hidden>Replay</button>
   <button id="again" class="main">New game</button>
 </nav>
 
@@ -605,10 +629,30 @@ onmessage = async ({ data }) => {
 onunhandledrejection = event => setTimeout(() => { throw event.reason })
 </script>
 <script>
+// Remembers settings between visits. Storage can be blocked, and the game must work without it.
+
+const store = {
+  read(key) {
+    try {
+      return JSON.parse(localStorage.getItem(`smirk-${key}`))
+    } catch {
+      return null
+    }
+  },
+  write(key, value) {
+    try {
+      localStorage.setItem(`smirk-${key}`, JSON.stringify(value))
+    } catch {
+      // Not saved; nothing else depends on it.
+    }
+  },
+}
+</script>
+<script>
 // Every sound is made here from simple tones; there are no audio files.
 
 const sound = {
-  muted: localStorage.getItem('smirk-muted') === 'yes',
+  muted: store.read('muted') === true,
   context: null,
 
   /** One tone that slides from `from` to `to` hertz. */
@@ -669,7 +713,7 @@ const sound = {
 
   toggle() {
     this.muted = !this.muted
-    localStorage.setItem('smirk-muted', this.muted ? 'yes' : 'no')
+    store.write('muted', this.muted)
   },
 }
 </script>
@@ -693,15 +737,15 @@ const LINES = {
   calm: ['Your turn.', 'Go on, then.', 'I have all day.', 'Take your time. It will not help.', 'I like my side of the board.'],
   undo: ['Undo? I saw everything.', 'Pretending that never happened.', 'Time travel. Classy.'],
   full: ['That column is full.', 'No room in there.'],
-  provenDraw: ['If we both play perfectly, this is a draw. You go first.', 'I checked every ending. Best you get is a draw.'],
+  provenDraw: ['I checked every ending. The best you get is a draw.'],
   win: n => [`I win in ${moves(n)}. Nothing you can do.`],
   winNext: ['I win next move. Nothing you can do.'],
   loss: n => [`You can win this in ${moves(n)}. I said nothing.`, `You have a forced win. ${moves(n)}. Please do not see it.`],
-  hint: col => [`Fine. Column ${col}. You did not hear it from me.`, `Column ${col}. This is embarrassing for both of us.`],
+  hint: col => [`Fine. Column ${col}. I never said that.`, `Column ${col}. How embarrassing for you.`],
   hintWin: col => [`Column ${col} wins. I hate this job.`],
   hintLost: col => [`Nothing saves you. Column ${col} hurts least.`],
   youWon: n => [`You beat me in ${moves(n)}!`],
-  robotWon: n => [`I win in ${moves(n)}. Ha ha ha!`, `Four in a row. ${moves(n)}. Too easy.`],
+  robotWon: n => [`Got you in ${moves(n)}. Ha ha ha!`, `Four in a row in ${moves(n)}. Too easy.`],
   draw: ['A draw. We both lose.'],
   replay: ['Watch how this one went.'],
   replayYouWon: n => [`They beat me in ${moves(n)}. Can you?`],
@@ -936,8 +980,14 @@ const BIG_SWING = 6
 
 const $ = id => document.getElementById(id)
 const wasm = Uint8Array.from(atob($('wasm').textContent.trim()), char => char.charCodeAt(0))
-const blood = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports
-blood.__wasm_call_ctors?.()
+/** The exports of `exports.blood`, once `load` has run. */
+let blood
+
+async function load() {
+  const { instance } = await WebAssembly.instantiate(wasm)
+  blood = instance.exports
+  blood.__wasm_call_ctors?.()
+}
 
 // The rules, answered by Blood. A position is one number.
 const rules = {
@@ -950,19 +1000,23 @@ const rules = {
   lastDisc: score => blood.smirk_last_disc(score),
 }
 
-const saved = JSON.parse(localStorage.getItem('smirk-settings') || '{}')
+const saved = store.read('settings') ?? {}
 const game = {
   level: LEVEL_NAMES[saved.level] ? saved.level : 1,
   youStart: saved.youStart !== false,
   /** Columns played, and the position after each one. `codes[0]` is the empty board. */
   played: [],
-  codes: [rules.start()],
+  codes: [],
   /** 'you', 'robot', 'moving' while something falls, 'replay', or 'over'. */
   turn: 'moving',
   /** The robot's last score, to notice when a move changed its mind. */
   score: null,
   undos: 0,
   hints: 0,
+  /** Smirk mentions a certain draw only once. */
+  saidDraw: false,
+  /** True while you look at a game from a link. */
+  watching: false,
   /** Goes up whenever the game is changed from outside; older animations then stop. */
   epoch: 0,
 }
@@ -1021,9 +1075,11 @@ function stopThinking() {
   brain.job = null
 }
 
+/** The real numbers from the search. Some moves need none: a win in one, or anything on Easy. */
 function showNumbers({ nodes, depth }) {
-  const ahead = depth ? ` · looked ${depth} discs ahead` : ''
-  $('readout').textContent = `${nodes.toLocaleString('en')} positions checked${ahead}`
+  $('readout').textContent = nodes
+    ? `${nodes.toLocaleString('en')} positions · ${depth} discs ahead`
+    : 'Did not even think'
 }
 
 // Playing
@@ -1066,8 +1122,7 @@ function react(before) {
   if (rules.canWin(now())) return robot.say('gift', 'smug')
   if (rules.isThreatened(now())) return robot.say('sawThreat', 'shock')
   if (rules.isThreatened(before)) return robot.say('blocked', 'nervous')
-  if (Math.random() < 0.4) return robot.say('thinking', 'think')
-  robot.feel('think')
+  robot.say('thinking', 'think')
 }
 
 async function robotMove() {
@@ -1082,7 +1137,7 @@ async function robotMove() {
   }
   const [thought] = await Promise.all([think(now(), game.level, THINK_MS, consider), wait(MIN_THINK_MS)])
   if (epoch !== game.epoch) return
-  if (thought.nodes) consider(thought)
+  consider(thought)
   robot.moveTo(thought.col)
   await wait(200)
   if (epoch !== game.epoch) return
@@ -1106,7 +1161,11 @@ function comment(thought) {
   }
   if (last) return robot.say('loss', 'nervous', { value: movesOf(left) })
   if (rules.isThreatened(now())) return robot.say('myThreat', 'smug')
-  if (game.level === HARD && done === 1) return robot.say('provenDraw', 'think')
+  // Hard only stops by itself with a guess-free score, and a score of 0 is then a draw.
+  if (game.level === HARD && done === 1 && !game.saidDraw) {
+    game.saidDraw = true
+    return robot.say('provenDraw', 'smug')
+  }
   if (before !== null && score - before >= BIG_SWING) return robot.say('badMove', 'laugh')
   if (before !== null && before - score >= BIG_SWING) return robot.say('goodMove', 'nervous')
   robot.say('calm', 'smug')
@@ -1146,13 +1205,21 @@ async function newGame() {
   game.epoch += 1
   const epoch = game.epoch
   stopThinking()
-  Object.assign(game, { played: [], codes: [rules.start()], turn: 'moving', score: null, undos: 0, hints: 0 })
+  Object.assign(game, {
+    played: [],
+    codes: [rules.start()],
+    turn: 'moving',
+    score: null,
+    undos: 0,
+    hints: 0,
+    saidDraw: false,
+  })
   clearLink()
   board.hold(null)
   robot.feel('smug')
   robot.moveTo(3)
   robot.lookAhead()
-  showNumbers({ nodes: 0, depth: 0 })
+  $('readout').textContent = 'Ready'
   refresh()
   await board.empty()
   if (epoch !== game.epoch) return
@@ -1306,7 +1373,7 @@ function refresh() {
   $('hint').disabled = game.turn !== 'you' || Boolean(brain.job)
   $('share').hidden = !over || !game.played.length
   $('replay').hidden = !over || !game.played.length
-  $('again').textContent = game.watching ? 'Play Smirk' : over ? 'Play again' : 'New game'
+  $('again').textContent = game.watching ? 'Play Smirk' : over ? 'Rematch' : 'New game'
   for (const button of $('levels').children) {
     button.setAttribute('aria-pressed', Number(button.dataset.value) === game.level)
   }
@@ -1317,7 +1384,7 @@ function refresh() {
 }
 
 function saveSettings() {
-  localStorage.setItem('smirk-settings', JSON.stringify({ level: game.level, youStart: game.youStart }))
+  store.write('settings', { level: game.level, youStart: game.youStart })
 }
 
 $('undo').onclick = undo
@@ -1409,7 +1476,7 @@ function begin() {
 
 addEventListener('hashchange', begin)
 startBrain()
-begin()
+load().then(begin)
 </script>
 </body>
 </html>

@@ -12,8 +12,14 @@ const BIG_SWING = 6
 
 const $ = id => document.getElementById(id)
 const wasm = Uint8Array.from(atob($('wasm').textContent.trim()), char => char.charCodeAt(0))
-const blood = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports
-blood.__wasm_call_ctors?.()
+/** The exports of `exports.blood`, once `load` has run. */
+let blood
+
+async function load() {
+  const { instance } = await WebAssembly.instantiate(wasm)
+  blood = instance.exports
+  blood.__wasm_call_ctors?.()
+}
 
 // The rules, answered by Blood. A position is one number.
 const rules = {
@@ -26,19 +32,23 @@ const rules = {
   lastDisc: score => blood.smirk_last_disc(score),
 }
 
-const saved = JSON.parse(localStorage.getItem('smirk-settings') || '{}')
+const saved = store.read('settings') ?? {}
 const game = {
   level: LEVEL_NAMES[saved.level] ? saved.level : 1,
   youStart: saved.youStart !== false,
   /** Columns played, and the position after each one. `codes[0]` is the empty board. */
   played: [],
-  codes: [rules.start()],
+  codes: [],
   /** 'you', 'robot', 'moving' while something falls, 'replay', or 'over'. */
   turn: 'moving',
   /** The robot's last score, to notice when a move changed its mind. */
   score: null,
   undos: 0,
   hints: 0,
+  /** Smirk mentions a certain draw only once. */
+  saidDraw: false,
+  /** True while you look at a game from a link. */
+  watching: false,
   /** Goes up whenever the game is changed from outside; older animations then stop. */
   epoch: 0,
 }
@@ -97,9 +107,11 @@ function stopThinking() {
   brain.job = null
 }
 
+/** The real numbers from the search. Some moves need none: a win in one, or anything on Easy. */
 function showNumbers({ nodes, depth }) {
-  const ahead = depth ? ` · looked ${depth} discs ahead` : ''
-  $('readout').textContent = `${nodes.toLocaleString('en')} positions checked${ahead}`
+  $('readout').textContent = nodes
+    ? `${nodes.toLocaleString('en')} positions · ${depth} discs ahead`
+    : 'Did not even think'
 }
 
 // Playing
@@ -142,8 +154,7 @@ function react(before) {
   if (rules.canWin(now())) return robot.say('gift', 'smug')
   if (rules.isThreatened(now())) return robot.say('sawThreat', 'shock')
   if (rules.isThreatened(before)) return robot.say('blocked', 'nervous')
-  if (Math.random() < 0.4) return robot.say('thinking', 'think')
-  robot.feel('think')
+  robot.say('thinking', 'think')
 }
 
 async function robotMove() {
@@ -158,7 +169,7 @@ async function robotMove() {
   }
   const [thought] = await Promise.all([think(now(), game.level, THINK_MS, consider), wait(MIN_THINK_MS)])
   if (epoch !== game.epoch) return
-  if (thought.nodes) consider(thought)
+  consider(thought)
   robot.moveTo(thought.col)
   await wait(200)
   if (epoch !== game.epoch) return
@@ -182,7 +193,11 @@ function comment(thought) {
   }
   if (last) return robot.say('loss', 'nervous', { value: movesOf(left) })
   if (rules.isThreatened(now())) return robot.say('myThreat', 'smug')
-  if (game.level === HARD && done === 1) return robot.say('provenDraw', 'think')
+  // Hard only stops by itself with a guess-free score, and a score of 0 is then a draw.
+  if (game.level === HARD && done === 1 && !game.saidDraw) {
+    game.saidDraw = true
+    return robot.say('provenDraw', 'smug')
+  }
   if (before !== null && score - before >= BIG_SWING) return robot.say('badMove', 'laugh')
   if (before !== null && before - score >= BIG_SWING) return robot.say('goodMove', 'nervous')
   robot.say('calm', 'smug')
@@ -222,13 +237,21 @@ async function newGame() {
   game.epoch += 1
   const epoch = game.epoch
   stopThinking()
-  Object.assign(game, { played: [], codes: [rules.start()], turn: 'moving', score: null, undos: 0, hints: 0 })
+  Object.assign(game, {
+    played: [],
+    codes: [rules.start()],
+    turn: 'moving',
+    score: null,
+    undos: 0,
+    hints: 0,
+    saidDraw: false,
+  })
   clearLink()
   board.hold(null)
   robot.feel('smug')
   robot.moveTo(3)
   robot.lookAhead()
-  showNumbers({ nodes: 0, depth: 0 })
+  $('readout').textContent = 'Ready'
   refresh()
   await board.empty()
   if (epoch !== game.epoch) return
@@ -382,7 +405,7 @@ function refresh() {
   $('hint').disabled = game.turn !== 'you' || Boolean(brain.job)
   $('share').hidden = !over || !game.played.length
   $('replay').hidden = !over || !game.played.length
-  $('again').textContent = game.watching ? 'Play Smirk' : over ? 'Play again' : 'New game'
+  $('again').textContent = game.watching ? 'Play Smirk' : over ? 'Rematch' : 'New game'
   for (const button of $('levels').children) {
     button.setAttribute('aria-pressed', Number(button.dataset.value) === game.level)
   }
@@ -393,7 +416,7 @@ function refresh() {
 }
 
 function saveSettings() {
-  localStorage.setItem('smirk-settings', JSON.stringify({ level: game.level, youStart: game.youStart }))
+  store.write('settings', { level: game.level, youStart: game.youStart })
 }
 
 $('undo').onclick = undo
@@ -485,4 +508,4 @@ function begin() {
 
 addEventListener('hashchange', begin)
 startBrain()
-begin()
+load().then(begin)
