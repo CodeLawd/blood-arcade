@@ -1,0 +1,478 @@
+@property --left {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+:root {
+  --ink: #1f1730;
+  --night: #2a1f3d;
+  --wall: #5a4585;
+  --paper: #fffaf0;
+  --duck: #ffc928;
+  --late: #ff5d3a;
+  --font: "Arial Rounded MT Bold", ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  display: grid;
+  grid-template: auto 1fr auto / minmax(0, 1fr);
+  height: 100dvh;
+  padding: max(10px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+  background: var(--night);
+  color: var(--paper);
+  font-family: var(--font);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Top bar */
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+h1 {
+  flex: 1;
+  font-size: 20px;
+  white-space: nowrap;
+}
+
+#rooms {
+  display: flex;
+  gap: 6px;
+}
+
+button {
+  border: 0;
+  border-radius: 14px;
+  background: var(--wall);
+  color: var(--paper);
+  font: 700 16px var(--font);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--duck);
+  outline-offset: 2px;
+}
+
+button:active {
+  transform: translateY(2px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#rooms button,
+.round {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 15px;
+}
+
+#rooms button.done {
+  background: #1b8553;
+}
+
+#rooms button[aria-current] {
+  background: var(--duck);
+  color: var(--ink);
+}
+
+#mute[aria-pressed="false"] {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Clock, message and crew */
+
+main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+#status {
+  display: grid;
+  grid-template-columns: 200px 1fr 200px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+}
+
+#time {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #c9bce2;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+#clock {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: conic-gradient(var(--dial, var(--duck)) calc(var(--left) * 360deg), #463466 0);
+  transition: --left 0.15s linear;
+}
+
+#clock.late {
+  --dial: var(--late);
+}
+
+#seconds {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--night);
+  color: var(--paper);
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+#line {
+  min-height: 2.5em;
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+
+#crew {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+#crew div {
+  width: 46px;
+  font-size: 11px;
+  text-align: center;
+}
+
+#crew canvas {
+  display: block;
+  width: 42px;
+  height: 42px;
+  margin: 0 auto 3px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #463466;
+}
+
+#crew .now canvas {
+  border-color: var(--duck);
+}
+
+#crew .empty canvas {
+  border: 2px dashed #6d5a94;
+  background: none;
+}
+
+#crew .empty span {
+  color: #a99bc7;
+}
+
+#board {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  touch-action: none;
+}
+
+/* The controls and the card share one place, so the room never jumps. */
+
+footer {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  min-height: 136px;
+  padding-top: 10px;
+}
+
+footer > section {
+  grid-area: 1 / 1;
+}
+
+#controls {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+#controls.away {
+  visibility: hidden;
+}
+
+#pad {
+  display: none;
+}
+
+#actions,
+#card-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+#actions button,
+#card-buttons button {
+  min-height: 48px;
+  padding: 0 20px;
+}
+
+button.main {
+  background: var(--duck);
+  color: var(--ink);
+}
+
+.pulse {
+  animation: pulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  from { box-shadow: 0 0 0 0 rgba(255, 250, 240, 0.9); }
+  to { box-shadow: 0 0 0 9px rgba(255, 250, 240, 0.15); }
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  margin-left: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(31, 23, 48, 0.35);
+  font: 700 12px var(--font);
+  text-align: center;
+}
+
+.main kbd {
+  background: rgba(31, 23, 48, 0.16);
+}
+
+#keys {
+  color: #c9bce2;
+  font-size: 14px;
+}
+
+#card {
+  text-align: center;
+  animation: arrive 0.35s cubic-bezier(0.2, 1.4, 0.5, 1);
+}
+
+@keyframes arrive {
+  from { transform: translateY(30px) scale(0.9); opacity: 0; }
+}
+
+#card h2 {
+  font-size: 28px;
+}
+
+#card p {
+  margin: 4px 0 12px;
+  color: #ddd2f0;
+  font-size: 16px;
+}
+
+/* Phones: thumbs get a pad, and keyboard labels go away. */
+
+@media (pointer: coarse), (max-width: 640px) {
+  kbd,
+  #keys {
+    display: none;
+  }
+
+  #pad {
+    display: grid;
+    grid-template: repeat(3, 58px) / repeat(3, 68px);
+    gap: 6px;
+  }
+
+  #pad button {
+    font-size: 20px;
+  }
+
+  #pad [data-key="1"] { grid-area: 1 / 2; }
+  #pad [data-key="4"] { grid-area: 2 / 1; }
+  #pad [data-key="0"] { grid-area: 2 / 2; font-size: 15px; background: #463466; }
+  #pad [data-key="2"] { grid-area: 2 / 3; }
+  #pad [data-key="3"] { grid-area: 3 / 2; }
+
+  #actions {
+    order: -1;
+  }
+}
+
+@media (max-width: 640px) {
+  body {
+    padding-inline: 10px;
+  }
+
+  header {
+    gap: 8px;
+  }
+
+  h1 {
+    font-size: 15px;
+  }
+
+  #rooms {
+    gap: 4px;
+  }
+
+  #rooms button,
+  .round {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+  }
+
+  #status {
+    grid-template-columns: 1fr auto;
+    padding: 8px 0 4px;
+  }
+
+  #line {
+    grid-area: 2 / 1 / 3 / 3;
+    font-size: 19px;
+    padding-top: 4px;
+  }
+
+  #clock {
+    width: 60px;
+    height: 60px;
+  }
+
+  #seconds {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 380px) {
+  h1 {
+    font-size: 13px;
+  }
+
+  #rooms button,
+  .round {
+    width: 27px;
+    height: 27px;
+  }
+
+  #time {
+    font-size: 11px;
+  }
+
+  #crew {
+    gap: 0;
+  }
+}
+
+/* A phone on its side: the room on the left, thumbs on the right. */
+
+@media (max-height: 520px) and (orientation: landscape) {
+  body {
+    grid-template: auto 1fr / minmax(0, 1fr) auto;
+    column-gap: 14px;
+  }
+
+  header {
+    grid-column: 1 / 3;
+  }
+
+  #status {
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+    padding: 4px 0;
+  }
+
+  #line {
+    grid-area: auto;
+    min-height: 0;
+    font-size: 15px;
+  }
+
+  #clock {
+    width: 44px;
+    height: 44px;
+  }
+
+  #seconds {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+
+  #crew span,
+  #time p {
+    display: none;
+  }
+
+  footer {
+    width: 260px;
+    min-height: 0;
+    padding: 0;
+  }
+
+  #pad {
+    grid-template: repeat(3, 48px) / repeat(3, 60px);
+  }
+
+  #actions button {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+
+  #card-buttons {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+    box-shadow: 0 0 0 5px rgba(255, 250, 240, 0.7);
+  }
+
+  #card {
+    animation: none;
+  }
+}

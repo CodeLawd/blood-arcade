@@ -1,0 +1,106 @@
+namespace memyself
+
+// The rooms, drawn as text.
+//
+// `#` wall, `.` floor, `S` start, `E` exit, `L` loot, `a b c` buttons, `A B C` the doors they
+// open, `^ v < >` lasers set in a wall and the way they fire, `i` chute in, `o` chute out.
+
+/// Tiles are the characters above, except `S` and `L`, which become floor once their place is noted.
+pub struct Room {
+    pub width: u64
+    pub tiles: Vec<u8>
+    pub start: u64
+    pub loot: u64
+    /// Where a dropped item lands, or `0` (always a wall) when the room has no chute.
+    pub chute_out: u64
+    /// Cells holding a laser.
+    pub lasers: Vec<u64>
+    /// The most selves allowed in the room at once, the current one included.
+    pub crew: u64
+}
+
+pub const ROOMS: u64 = 6
+
+/// The most selves any room allows.
+pub const MAX_CREW: u64 = 4
+
+/// The fewest selves that can rob each room. `rooms_tests.blood` proves every number.
+pub const FEWEST: [u32; 6] = [2, 2, 2, 2, 2, 3]
+
+priv const CREW: [u64; 6] = [4, 4, 4, 4, 2, 4]
+
+priv fn map_of(n: u64) -> str {
+    match n {
+        0 => """
+            #########
+            #..a#...#
+            #S..A.L.#
+            #...#..E#
+            #########
+            """,
+        1 => """
+            #########
+            #.a.#.#.#
+            #S..A.BL#
+            #..b#.#E#
+            #########
+            """,
+        2 => """
+            ####v####
+            #.......#
+            #S....L.#
+            #......E#
+            #########
+            """,
+        3 => """
+            #########
+            #L.i#...#
+            #.#####.#
+            #...S..o#
+            ####...E#
+            #########
+            """,
+        4 => """
+            #######
+            #S.A.b#
+            #..####
+            #a.BLE#
+            #######
+            """,
+        _ => """
+            ####v####
+            #...b.Li#
+            #S#######
+            #...oBE.#
+            #....####
+            #########
+            """,
+    }
+}
+
+/// Room `n`, or the last room when `n` is too large.
+pub fn room(n: u64) -> Room {
+    parse(map_of(n), if n < ROOMS { CREW[n] } else { MAX_CREW })
+}
+
+/// Reads a map. Missing pieces keep cell `0`, which `rooms_tests.blood` rules out for real rooms.
+pub fn parse(map: str, crew: u64) -> Room {
+    let r = Room { width: 0, tiles: [], start: 0, loot: 0, chute_out: 0, lasers: [], crew }
+    for line in map.trim().lines() {
+        let row = line.trim()
+        r.width = row.len()
+        for x in 0..row.len() {
+            let here = r.tiles.len()
+            let tile = row.byte(x)
+            match tile {
+                'S' => { r.start = here },
+                'L' => { r.loot = here },
+                'o' => { r.chute_out = here },
+                '^' | 'v' | '<' | '>' => { r.lasers.push(here) },
+                _ => {},
+            }
+            r.tiles.push(if tile == 'S' || tile == 'L' { '.' } else { tile })
+        }
+    }
+    r
+}

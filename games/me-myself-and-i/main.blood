@@ -1,0 +1,99 @@
+namespace memyself
+
+// What the page can call. It sends tapes and gets back plain numbers to draw, so no rule of the
+// game is written twice.
+
+/// Words in one frame before the selves.
+pub const FRAME_HEAD: u64 = 5
+
+/// Most states a hint may look at before it says it does not know.
+priv const HINT_LIMIT: u64 = 400000
+
+/// How many rooms there are.
+@export("mm_rooms")
+pub fn mm_rooms() -> u32 { ROOMS.to_u32() }
+
+/// Describes room `n` as `[width, crew, fewest, start, tiles...]`. Returns the words written, or
+/// `0` if there is no such room or `out` is too small.
+@export("mm_room")
+pub fn mm_room(n: u32, mut out: [u32]) -> u32 {
+    if n.to_u64() >= ROOMS { return 0 }
+    let r = room(n.to_u64())
+    let size = 4 + r.tiles.len()
+    if out.len() < size { return 0 }
+    out[0] = r.width.to_u32()
+    out[1] = r.crew.to_u32()
+    out[2] = FEWEST[n.to_u64()]
+    out[3] = r.start.to_u32()
+    for i in 0..r.tiles.len() { out[4 + i] = r.tiles[i].to_u32() }
+    size.to_u32()
+}
+
+/// Plays `ticks` seconds of room `n` with one tape for each self, the current self last.
+///
+/// Writes `ticks + 1` frames: `[open doors, loot cell, loot carrier + 1, won, laser length]`, then
+/// `[cell, state]` for each self, where state 1 is zapped and 2 is bumped into something.
+/// Returns the words written, or `0` for bad input.
+@export("mm_play")
+pub fn mm_play(n: u32, tapes: [u32], ticks: u32, mut out: [u32]) -> u32 {
+    let crew = tapes.len()
+    if n.to_u64() >= ROOMS || crew == 0 || crew > MAX_CREW || ticks.to_u64() > LOOP { return 0 }
+    let r = room(n.to_u64())
+    let size = FRAME_HEAD + crew * 2
+    let total = size * (ticks.to_u64() + 1)
+    if out.len() < total { return 0 }
+    let w = begin(r, crew)
+    write_frame(r, crew, w, w, 0, mut out[0..size])
+    for tick in 0..ticks.to_u64() {
+        let keys = keys_at(tapes, tick)
+        let next = step(r, crew, w, keys)
+        let at = (tick + 1) * size
+        write_frame(r, crew, w, next, keys, mut out[at..at + size])
+        w = next
+    }
+    total.to_u32()
+}
+
+priv fn write_frame(r: Room, crew: u64, before: World, w: World, keys: u32, mut out: [u32]) {
+    out[0] = open_doors(r, crew, w)
+    out[1] = w.loot().to_u32()
+    out[2] = w.holder().to_u32()
+    out[3] = if won(r, crew, w) { 1 } else { 0 }
+    out[4] = if r.lasers.len() > 0 { beam(r, crew, w, r.lasers[0]).to_u32() } else { 0 }
+    for who in 0..crew {
+        let bumped = key_at(keys, who) != WAIT && w.cell(who) == before.cell(who)
+        out[FRAME_HEAD + who * 2] = w.cell(who).to_u32()
+        out[FRAME_HEAD + who * 2 + 1] = if w.zapped(who) { 1 } else if bumped { 2 } else { 0 }
+    }
+}
+
+/// What the next self should do, given the selves already recorded.
+///
+/// Returns how many more selves the quickest plan needs and writes the first one's tape to `out`.
+/// Returns `0` if it is proved that this crew cannot win, or `99` if the search was too big.
+@export("mm_hint")
+pub fn mm_hint(n: u32, tapes: [u32], mut out: [u32]) -> u32 {
+    if n.to_u64() >= ROOMS || out.len() == 0 { return 99 }
+    let r = room(n.to_u64())
+    for fresh in 1..=MAX_CREW {
+        if tapes.len() + fresh > r.crew { return 0 }
+        match solve(r, tapes.to_vec(), fresh, HINT_LIMIT) {
+            .Heist { tapes: plan } => {
+                out[0] = plan[0]
+                return fresh.to_u32()
+            },
+            .Impossible { .. } => {},
+            .GaveUp => { return 99 },
+        }
+    }
+    0
+}
+
+/// Keeps every export reachable from the module's entry.
+@export("mm_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 0 { return 0 }
+    let tapes: [u32; 1] = [0u32]
+    let out: [u32; 1] = [0u32]
+    mm_rooms() + mm_room(0, mut out) + mm_play(0, tapes, 0, mut out) + mm_hint(0, tapes, mut out)
+}

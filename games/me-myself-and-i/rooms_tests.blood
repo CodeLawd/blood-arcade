@@ -1,0 +1,26 @@
+namespace memyself
+
+test "every room is walled in and complete" {
+    for n in 0..ROOMS {
+        let r = room(n)
+        let height = r.tiles.len() / r.width
+        assert r.width * height == r.tiles.len() && r.tiles.len() <= 128
+        assert r.start > 0 && r.loot > 0 && r.tiles.contains('E')
+        assert r.tiles.contains('i') == (r.chute_out > 0)
+        assert r.crew <= MAX_CREW && FEWEST[n].to_u64() <= r.crew
+        for i in 0..r.tiles.len() {
+            let edge = i < r.width || i >= r.tiles.len() - r.width || i % r.width == 0 || i % r.width == r.width - 1
+            if edge { assert !can_enter(r, i, 7) }
+        }
+    }
+}
+
+test "the fewest selves for every room is proved" {
+    for n in 0..ROOMS {
+        let r = room(n)
+        let fewest = FEWEST[n].to_u64()
+        // Every smaller crew fails, and the search tried everything.
+        for crew in 1..fewest { assert solve(r, [], crew, 1000000) is .Impossible { .. } }
+        assert solve(r, [], fewest, 1000000) is .Heist { .. }
+    }
+}

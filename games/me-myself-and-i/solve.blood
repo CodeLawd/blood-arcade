@@ -1,0 +1,80 @@
+namespace memyself
+
+// The solver. It asks the `verify` package to check a claim: "this crew can never rob this room".
+// A counterexample is a successful heist, and breadth-first search makes it the quickest one.
+// If the search finishes without one, the claim is proved.
+
+/// A crew: selves whose loops are already recorded, then new ones the solver may steer freely.
+pub struct Heist {
+    pub room: Room
+    /// One tape for each recorded self: a loop of keys, 3 bits per tick.
+    pub tapes: Vec<u32>
+    pub fresh: u64
+}
+
+impl verify.Model<u64, u32> for Heist {
+    fn init(m: Self, mut out: Vec<u64>) { out.push(begin(m.room, m.tapes.len() + m.fresh).bits) }
+
+    /// Every useful combination of keys for the new selves. Bumping into something equals waiting,
+    /// so it is left out. Waiting comes first, so solutions wander less.
+    fn actions(m: Self, s: u64, mut out: Vec<u32>) {
+        let w = World { bits: s }
+        if w.tick() == LOOP { return }
+        let past = m.tapes.len()
+        let crew = past + m.fresh
+        let open = open_doors(m.room, crew, w)
+        out.push(0)
+        for who in past..crew {
+            if w.zapped(who) { continue }
+            let so_far = out.len()
+            for key in UP..=LEFT {
+                if !can_enter(m.room, beside(m.room, w.cell(who), key), open) { continue }
+                for i in 0..so_far { out.push(out[i] | put_key(key, who)) }
+            }
+        }
+    }
+
+    fn step(m: Self, s: u64, keys: u32) -> Option<u64> {
+        let w = World { bits: s }
+        let everyone = keys | keys_at(m.tapes, w.tick())
+        .Some(step(m.room, m.tapes.len() + m.fresh, w, everyone).bits)
+    }
+
+    fn check(m: Self, s: u64, mut broken: Vec<verify.FailureId>) {
+        if won(m.room, m.tapes.len() + m.fresh, World { bits: s }) {
+            broken.push(verify.FailureId.invariant("vault", .Custom("robbed")))
+        }
+    }
+}
+
+pub enum Answer {
+    /// One tape for each new self. Played after the recorded ones, they win.
+    Heist { tapes: Vec<u32> },
+    /// Every possibility was tried.
+    Impossible { states: u64 },
+    /// The search was too big to finish, so nothing is known.
+    GaveUp,
+}
+
+/// Looks for a win with exactly `fresh` more selves.
+pub fn solve(r: Room, tapes: Vec<u32>, fresh: u64, max_states: u64) -> Answer {
+    let heist = Heist { room: r.clone(), tapes: tapes.clone(), fresh }
+    let found = verify.spec<Heist, u64, u32>(move heist)
+        .try_explore(.{ name: "heist", max_states: .Some(max_states) }).verdict
+    match found {
+        .Proved { stats: .Graph { states, .. } } => .Impossible { states },
+        .Violated { witness: .Trace { steps, .. }, .. } => .Heist { tapes: to_tapes(steps, tapes.len(), fresh) },
+        _ => .GaveUp,
+    }
+}
+
+/// Turns "what everyone did each tick" into "what each new self did all loop".
+priv fn to_tapes(steps: Vec<u32>, past: u64, fresh: u64) -> Vec<u32> {
+    let tapes: Vec<u32> = []
+    for who in past..(past + fresh) {
+        let tape: u32 = 0
+        for tick in 0..steps.len() { tape = tape | put_key(key_at(steps[tick], who), tick) }
+        tapes.push(tape)
+    }
+    tapes
+}

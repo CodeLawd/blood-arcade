@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a1f3d">
+<meta name="description" content="Rob the vault alone, with all of your past selves.">
+<title>Me, Myself and I</title>
+<!-- build.sh pastes these files in, and adds the licences at the end of the page. -->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Me, Myself and I</h1>
+  <nav id="rooms" aria-label="Rooms"></nav>
+  <button id="mute" class="round" aria-label="Sound" aria-pressed="true">♪</button>
+</header>
+
+<main>
+  <div id="status">
+    <div id="time">
+      <div id="clock" role="timer" aria-label="Seconds left"><span id="seconds">10</span></div>
+      <p>Time only moves<br>when you do</p>
+    </div>
+    <p id="line" aria-live="polite"></p>
+    <div id="crew" aria-label="Your crew"></div>
+  </div>
+  <canvas id="board" aria-label="The room"></canvas>
+</main>
+
+<footer>
+  <section id="controls">
+    <div id="pad" aria-label="Move">
+      <button data-key="1" aria-label="Up">▲</button>
+      <button data-key="4" aria-label="Left">◀</button>
+      <button data-key="0" aria-label="Wait one second">wait</button>
+      <button data-key="2" aria-label="Right">▶</button>
+      <button data-key="3" aria-label="Down">▼</button>
+    </div>
+    <div id="actions">
+      <button id="rewind" class="main">↺ Rewind <kbd>R</kbd></button>
+      <button id="undo">Undo <kbd>Z</kbd></button>
+      <button id="hint">Hint <kbd>H</kbd></button>
+    </div>
+    <p id="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move <kbd>Space</kbd> wait</p>
+  </section>
+
+  <section id="card" hidden>
+    <h2 id="card-title"></h2>
+    <p id="card-text"></p>
+    <div id="card-buttons">
+      <button id="card-main" class="main"></button>
+      <button id="card-share">Share</button>
+      <button id="card-again">Again</button>
+    </div>
+  </section>
+</footer>
+
+<script src="../dist/wasm.js"></script>
+<script src="engine.js"></script>
+<script src="words.js"></script>
+<script src="sound.js"></script>
+<script src="art.js"></script>
+<script src="scene.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
