@@ -11,7 +11,7 @@ const ROOMS = [
   },
   {
     title: 'Two doors',
-    line: 'Two doors, two buttons. This needs more of you.',
+    line: 'Two doors, two buttons. You’ll need more of you.',
     later: 'One of you for each door. Who fetches the duck?',
   },
   {

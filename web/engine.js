@@ -66,6 +66,12 @@ const toTape = (keys) => keys.reduce((tape, key, tick) => tape | (key << (tick *
 
 const keyAt = (tape, tick) => (tape >>> (tick * 3)) & 7
 
+// Whether a number from a link is a tape: ten keys, each one a direction or a wait.
+function isTape(tape) {
+  if (!Number.isInteger(tape) || tape < 0 || tape >= 2 ** (LOOP * 3)) return false
+  return Array.from({ length: LOOP }, (_, tick) => keyAt(tape, tick)).every((key) => key <= KEY.left)
+}
+
 // Seconds until the last real key press. After that the self only waits.
 function tapeLength(tape) {
   let length = LOOP

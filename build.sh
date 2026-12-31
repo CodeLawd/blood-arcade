@@ -25,6 +25,7 @@ awk '
         split($0, part, "\"")
         print "<script>"; paste("web/" part[2]); print "</script>"; next
     }
+    /<\/body>/ { print "<!--"; paste("LICENSE"); print ""; paste("THIRD-PARTY-NOTICES.md"); print "-->" }
     { print }
 ' web/index.html > dist/index.html
 rm dist/wasm.js

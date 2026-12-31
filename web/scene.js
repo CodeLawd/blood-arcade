@@ -182,7 +182,7 @@ function createScene(canvas) {
     poses.forEach((pose, who) => {
       if (Math.round(pose.y) !== row) return
       const [x, y] = toScreen(pose.x, pose.y)
-      const age = Math.min((now - (born[who] ?? 0)) / 260, 1)
+      const age = Math.min(Math.max((now - (born[who] ?? 0)) / 260, 0), 1)
       const pop = age < 1 ? 0.3 + 0.7 * age + Math.sin(age * Math.PI) * 0.25 : 1
       pose.breath = calm ? 0 : Math.sin(now / 420 + who * 1.7)
       pose.blink = !pose.zapped && (now + who * 900) % 3400 < 120
@@ -195,7 +195,22 @@ function createScene(canvas) {
     })
   }
 
+  // The name tag would hide the tile behind it, so once you walk it shrinks to a small marker.
   function drawYou(x, y) {
+    if (time > 0.5) {
+      g.beginPath()
+      g.moveTo(x - size * 0.11, y - size * 0.13)
+      g.lineTo(x + size * 0.11, y - size * 0.13)
+      g.lineTo(x, y)
+      g.closePath()
+      g.lineJoin = 'round'
+      g.lineWidth = size * 0.07
+      g.strokeStyle = INK
+      g.stroke()
+      g.fillStyle = '#fffaf0'
+      g.fill()
+      return
+    }
     const px = Math.max(11, size * 0.21)
     g.font = `800 ${px}px ${FONT}`
     const w = g.measureText('YOU').width + px

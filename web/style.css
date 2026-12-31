@@ -28,7 +28,7 @@ body {
 
 body {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template: auto 1fr auto / minmax(0, 1fr);
   height: 100dvh;
   padding: max(10px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
   background: var(--night);
@@ -386,11 +386,31 @@ kbd {
   }
 }
 
+@media (max-width: 380px) {
+  h1 {
+    font-size: 13px;
+  }
+
+  #rooms button,
+  .round {
+    width: 27px;
+    height: 27px;
+  }
+
+  #time {
+    font-size: 11px;
+  }
+
+  #crew {
+    gap: 0;
+  }
+}
+
 /* A phone on its side: the room on the left, thumbs on the right. */
 
 @media (max-height: 520px) and (orientation: landscape) {
   body {
-    grid-template: auto 1fr / 1fr auto;
+    grid-template: auto 1fr / minmax(0, 1fr) auto;
     column-gap: 14px;
   }
 

@@ -20,7 +20,7 @@ let past = [] // Keys of every recorded self, oldest first.
 let keys = [] // Keys of the current self so far.
 let mode = 'play' // play, rewind, won, full or watch
 let hint = null
-let queued = null // A key pressed while the last step was still moving.
+let queue = [] // What was pressed while the last step was still moving.
 let held = null
 let heldSince = 0
 let leftButton = false
@@ -66,7 +66,7 @@ function startLoop() {
   keys = []
   mode = 'play'
   hint = null
-  queued = null
+  queue = []
   leftButton = false
   bubbled = false
   scene.show(framesNow(), tapes(), 0)
@@ -76,6 +76,7 @@ function startLoop() {
 }
 
 function step(key) {
+  if (mode !== 'play') return
   const tick = keys.length
   if (hint && key !== keyAt(hint.tape, tick)) hint = null
   keys.push(key)
@@ -99,7 +100,7 @@ function afterStep(before, now) {
 
 // The current self becomes a past self, and a new one walks in.
 function rewind() {
-  if (mode !== 'play' || scene.busy() || keys.length === 0) return
+  if (mode !== 'play' || keys.length === 0) return
   if (slotsLeft() === 0) return runOut()
   mode = 'rewind'
   runBackwards(() => {
@@ -118,7 +119,7 @@ function runBackwards(done) {
 
 // Takes back this loop, or the last recorded one if this loop has not started.
 function undo() {
-  if (scene.busy() || !['play', 'full'].includes(mode)) return
+  if (!['play', 'full'].includes(mode)) return
   closeCard()
   if (keys.length > 0) {
     mode = 'rewind'
@@ -229,7 +230,7 @@ function replay(during, heist, ticks) {
 // --- Hints ---
 
 function askHint() {
-  if (mode !== 'play' || scene.busy()) return
+  if (mode !== 'play') return
   if (keys.length > 0) startLoop()
   const { needed, tape } = engine.hint(room.number, past.map(toTape))
   if (needed === HINT_STUCK) return refresh(SAY.hintStuck)
@@ -377,7 +378,7 @@ function openLink() {
   const index = Number(number) - 1
   if (!Number.isInteger(index) || index < 0 || index >= engine.roomCount || codes.length === 0) return false
   const heist = codes.map((code) => parseInt(code, 36))
-  if (heist.length > engine.room(index).crew || !heist.every((tape) => tape >= 0 && tape < 2 ** 30)) return false
+  if (heist.length > engine.room(index).crew || !heist.every(isTape)) return false
   const ticks = engine.play(index, heist, LOOP).findIndex((frame) => frame.won)
   if (ticks < 0) return false
 
@@ -403,19 +404,22 @@ function hold(key) {
   sound.wake()
   held = key
   heldSince = performance.now()
-  queued = key
+  soon(() => step(key))
+}
+
+// Runs an action once the current step has landed, so quick fingers lose nothing.
+function soon(action) {
+  if (mode === 'play' && queue.length < 3) queue.push(action)
+  else if (mode === 'full') action()
 }
 
 const release = () => { held = null }
 
 function takeInput(now) {
   requestAnimationFrame(takeInput)
-  if (mode !== 'play') queued = null
   if (mode !== 'play' || scene.busy()) return
-  if (queued !== null) {
-    const key = queued
-    queued = null
-    step(key)
+  if (queue.length > 0) {
+    queue.shift()()
   } else if (held !== null && now - heldSince > REPEAT_AFTER_MS) {
     step(held)
   }
@@ -439,9 +443,9 @@ function onKeyDown(event) {
   }
   if (event.repeat) return
   if (event.code === 'Enter') onCard.main?.()
-  if (event.code === 'KeyR') rewind()
-  if (event.code === 'KeyZ' || event.code === 'Backspace') undo()
-  if (event.code === 'KeyH') askHint()
+  if (event.code === 'KeyR') soon(rewind)
+  if (event.code === 'KeyZ' || event.code === 'Backspace') soon(undo)
+  if (event.code === 'KeyH') soon(askHint)
   if (event.code === 'KeyM') toggleSound()
 }
 
@@ -482,12 +486,12 @@ function listen() {
     button.addEventListener('pointerdown', () => hold(Number(button.dataset.key)))
     for (const end of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(end, release)
     button.addEventListener('contextmenu', (event) => event.preventDefault())
-    button.addEventListener('click', (event) => { if (event.detail === 0) step(Number(button.dataset.key)) })
+    button.addEventListener('click', (event) => { if (event.detail === 0) soon(() => step(Number(button.dataset.key))) })
   }
   listenForSwipes(find('board'))
-  find('rewind').onclick = rewind
-  find('undo').onclick = undo
-  find('hint').onclick = askHint
+  find('rewind').onclick = () => soon(rewind)
+  find('undo').onclick = () => soon(undo)
+  find('hint').onclick = () => soon(askHint)
   find('mute').onclick = toggleSound
   find('card-main').onclick = () => onCard.main?.()
   find('card-share').onclick = () => onCard.share?.()
