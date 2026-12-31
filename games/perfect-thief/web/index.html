@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Perfect Thief</title>
+<meta name="description" content="Sneak past the guards, steal the diamond, get out.">
+<meta name="theme-color" content="#17122e">
+<!-- notices -->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Perfect Thief</h1>
+  <nav id="levels" aria-label="Heists"></nav>
+  <button id="mute" class="round" aria-label="Mute sound" aria-pressed="false"></button>
+</header>
+
+<main>
+  <div id="brief">
+    <p id="where"></p>
+    <p id="goal" aria-live="polite"></p>
+  </div>
+
+  <div id="stage">
+    <canvas id="board" tabindex="0"
+      aria-label="The museum. Arrow keys sneak, Space waits, Z rewinds, H asks for a hint."></canvas>
+    <div id="card" aria-hidden="true"><small></small><b></b></div>
+  </div>
+
+  <section id="panel">
+    <div id="play">
+      <p id="status"><b id="steps">0</b> steps <span id="bag"></span></p>
+      <div class="row">
+        <button id="rewind" class="tool">Rewind</button>
+        <button id="wait" class="tool">Wait</button>
+        <button id="hint" class="tool">Hint</button>
+      </div>
+      <p id="keys">Arrow keys sneak. Space waits.</p>
+    </div>
+
+    <div id="caught" hidden>
+      <h2 id="caught-title"></h2>
+      <button id="retry" class="big">Rewind one step</button>
+      <button id="restart" class="link">Start over</button>
+    </div>
+
+    <div id="away" hidden>
+      <h2 id="away-title"></h2>
+      <p id="away-text" aria-live="polite"></p>
+      <button id="next" class="big"></button>
+      <div class="row">
+        <button id="again" class="link">Try again</button>
+        <button id="watch" class="link">See a perfect one</button>
+        <button id="share" class="link">Share</button>
+      </div>
+    </div>
+
+    <div id="show" hidden>
+      <button id="stop" class="link">Stop watching</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="challenge">
+  <canvas id="challenge-thief" width="240" height="200" aria-hidden="true"></canvas>
+  <h2 id="challenge-title"></h2>
+  <p id="challenge-text"></p>
+  <button id="accept" class="big">Race them</button>
+</dialog>
+
+<script src="rules.js"></script>
+<script src="sound.js"></script>
+<script src="art.js"></script>
+<script src="scene.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

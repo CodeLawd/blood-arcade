@@ -1,0 +1,59 @@
+namespace perfect_thief
+
+/// Where the watchers are on each beat, and what they light up.
+///
+/// Everything repeats after a round of twelve beats: that is what 4, 6 and 12 beat walks share.
+pub const ROUND: u64 = 12
+
+/// How many tiles past its own a torch or a camera reaches.
+pub const TORCH: u64 = 3
+pub const LENS: u64 = 4
+
+/// One watcher on one beat. Awake, it lights its own tile and `reach` tiles ahead of it.
+@derive(Copy)
+pub struct Post { pub tile: u64, pub facing: u64, pub reach: u64 }
+
+/// Light stops at walls, locked doors, the diamond's case and the street.
+priv fn stops_light(mark: u8) -> bool { mark == 'L' || mark == 'D' || mark == 'S' || mark == 'X' }
+
+/// So do guards, who also keep out of plants and lasers.
+priv fn stops_guards(mark: u8) -> bool { stops_light(mark) || mark == 'P' || mark == 'Z' }
+
+/// A watcher's post on `beat`. A guard walks its steps, spends a beat turning round, walks back and
+/// turns again. If something is in the way it waits there, so its round never changes length.
+pub fn post(p: Place, w: Watcher, beat: u64) -> Post {
+    let tile = w.tile
+    let facing = w.facing
+    if w.kind == GUARD {
+        let at = beat % (2 * (w.steps + 1))
+        let steps = if at <= w.steps { at } else { 2 * w.steps + 1 - at }
+        for _ in 0..steps {
+            let next = ahead(p, tile, w.facing) ?? tile
+            if !stops_guards(p.marks[next]) { tile = next }
+        }
+        if at > w.steps { facing = (w.facing + 2) % 4 }
+    } else if w.kind != CAMERA {
+        facing = (w.facing + beat / 3) % 4
+    }
+    Post { tile, facing, reach: reach(p, tile, facing, if w.kind == CAMERA { LENS } else { TORCH }) }
+}
+
+priv fn reach(p: Place, tile: u64, facing: u64, most: u64) -> u64 {
+    let at = tile
+    for i in 0..most {
+        let .Some(next) = ahead(p, at, facing) else { return i }
+        if stops_light(p.marks[next]) { return i }
+        at = next
+    }
+    most
+}
+
+/// Whether the light from `post` falls on `tile`.
+pub fn lights(p: Place, post: Post, tile: u64) -> bool {
+    let at = post.tile
+    for _ in 0..post.reach {
+        if at == tile { return true }
+        at = ahead(p, at, post.facing) ?? at
+    }
+    at == tile
+}

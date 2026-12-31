@@ -1,0 +1,96 @@
+namespace perfect_thief
+
+/// The places to rob: floor plans, who watches them, and what is lying about.
+///
+/// Tiles are numbered row by row from the top left. `marks` holds each tile's letter; see `plan_of`.
+pub struct Place {
+    pub width: u64,
+    pub height: u64,
+    pub start: u64,
+    pub marks: Vec<u8>,
+    pub watchers: Vec<Watcher>,
+}
+
+/// Walks a line and back. `steps` must be 1, 2 or 5, so that its round divides `ROUND`.
+pub const GUARD: u64 = 1
+/// Stands still and turns clockwise, a quarter turn every three beats.
+pub const LOOKOUT: u64 = 2
+/// A lookout who sleeps until the diamond is taken.
+pub const SLEEPER: u64 = 3
+/// Never moves. Goes dark while the power is out.
+pub const CAMERA: u64 = 4
+
+/// `facing` is `0` up, `1` right, `2` down, `3` left.
+@derive(Copy)
+pub struct Watcher { pub kind: u64, pub tile: u64, pub facing: u64, pub steps: u64 }
+
+pub const PLACES: u64 = 6
+
+/// `#` wall, `.` floor, `S` way in, `X` way out, `D` diamond, `P` plant, `K` key, `L` locked door,
+/// `F` frying pan, `B` power button, `Z` laser. Without an `X`, the way in is also the way out.
+///
+/// Watchers stand on the plan too, facing the way they start: `^>v<` walk two steps, `1234` walk
+/// five (up, right, down, left), `ijkl` are lookouts, `mnop` sleepers and `qrst` cameras.
+pub fn plan_of(level: u64) -> str {
+    match level {
+        0 => "#######/#..D..#/#.###.#/#>....#/#.###.#/#.....#/###S###",
+        1 => "#########/#...D...#/#P##.##P#/#...3...#/##.#.#.##/#.......#/#.##.##.#/#..>P...#/####S####",
+        2 => "#########/#.P3#..D#/#.#.L...#/#.#.#.#>#/#....l..#/#.#.#K#.#/#.......#/##.###.##/#.......#/####S####",
+        3 => "#########/###.D.###/#.#ZZZ#.#/#.#B..#.#/#..P...q#/#.##.##.#/#.......#/#.##.##.#/#..q^...#/####S####",
+        4 => "#########/###.D.###/###<..###/#...#...#/#.#j..#.#/#....1..#/##.#.#.##/#...j...#/#.##F##.#/#..P....#/####S####",
+        _ => "#########/X.p.#.P.#/###.#.DF#/#.B.#...#/#Z#.##L##/#.......#/#Z#k#3#.#/#...K.tP#/#.##.##.#/#.......#/####S####",
+    }
+}
+
+pub fn place(level: u64) -> Place { read_plan(plan_of(level)) }
+
+pub fn read_plan(plan: str) -> Place {
+    let p = Place { width: 0, height: 1, start: 0, marks: [], watchers: [] }
+    for i in 0..plan.len() {
+        let mark = plan.byte(i)
+        let tile = p.marks.len()
+        if mark == '/' {
+            p.height += 1
+            continue
+        }
+        if mark == 'S' { p.start = tile }
+        if watcher_at(tile, mark) is .Some(w) {
+            p.watchers.push(w)
+            mark = '.'
+        }
+        p.marks.push(mark)
+    }
+    p.width = p.marks.len() / p.height
+    p
+}
+
+/// The watcher a mark stands for. Marks come in fours, one for each way to face.
+priv fn watcher_at(tile: u64, mark: u8) -> Option<Watcher> {
+    let marks = "^>v<1234ijklmnopqrst"
+    let kinds: [u64; 5] = [GUARD, GUARD, LOOKOUT, SLEEPER, CAMERA]
+    let steps: [u64; 5] = [2u64, 5u64, 0u64, 0u64, 0u64]
+    for i in 0..marks.len() {
+        if marks.byte(i) == mark {
+            return .Some(Watcher { kind: kinds[i / 4], tile, facing: i % 4, steps: steps[i / 4] })
+        }
+    }
+    .None
+}
+
+/// Whether the thief can leave by `tile`: an `X`, or the way in when there is no `X`.
+pub fn is_exit(p: Place, tile: u64) -> bool {
+    p.marks[tile] == 'X' || (p.marks[tile] == 'S' && !p.marks.contains('X'))
+}
+
+/// The next tile from `tile` in direction `facing`, unless a wall or the edge is there.
+pub fn ahead(p: Place, tile: u64, facing: u64) -> Option<u64> {
+    let x = tile % p.width
+    let y = tile / p.width
+    let next = match facing {
+        0 => if y == 0 { return .None } else { tile - p.width },
+        1 => if x + 1 == p.width { return .None } else { tile + 1 },
+        2 => if y + 1 == p.height { return .None } else { tile + p.width },
+        _ => if x == 0 { return .None } else { tile - 1 },
+    }
+    if p.marks[next] == '#' { .None } else { .Some(next) }
+}

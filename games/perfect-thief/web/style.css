@@ -1,0 +1,256 @@
+:root {
+  --night: #17122e;
+  --dusk: #2a2250;
+  --ink: #fff6e0;
+  --soft: #b9aee6;
+  --gold: #ffd23f;
+  --gold-dark: #c98a12;
+  font-family: ui-rounded, "SF Pro Rounded", "Baloo 2", Nunito, "Trebuchet MS", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #362b69, var(--night) 75%);
+  color: var(--ink);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+:focus-visible { outline: 3px solid #7df3ff; outline-offset: 3px; }
+
+/* Header: name, museums, sound */
+
+header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 16px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+#levels {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+#levels button {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: #ffffff14;
+  color: var(--soft);
+  font-weight: 800;
+}
+
+#levels .won { background: #7df3ff33; color: #7df3ff; }
+#levels [aria-current] { background: var(--gold); color: #3a2400; }
+
+.round {
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  border-radius: 50%;
+}
+
+.round svg { display: block; width: 24px; height: 24px; }
+
+/* The brief, the museum and the panel */
+
+main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: "brief" auto "stage" 1fr "panel" auto / minmax(0, 1fr);
+  padding: 0 8px max(8px, env(safe-area-inset-bottom));
+}
+
+#brief {
+  grid-area: brief;
+  min-height: 62px;
+  padding: 0 8px 6px;
+  text-align: center;
+}
+
+#brief p { margin: 0; }
+#where { color: var(--gold); font-size: 14px; font-weight: 800; }
+#goal { font-size: clamp(17px, 2.4vw, 26px); font-weight: 800; line-height: 1.2; text-wrap: balance; }
+
+#stage {
+  grid-area: stage;
+  position: relative;
+  min-height: 0;
+}
+
+#board {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+
+/* The name of the place, shown for a moment as the heist begins */
+
+#card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#card small, #card b {
+  justify-self: center;
+  padding: 4px 16px;
+  border-radius: 12px;
+  font-weight: 900;
+}
+
+#card small { background: var(--gold); color: #3a2400; font-size: 17px; }
+#card b { background: #fff; color: #2a1f4d; font-size: clamp(26px, 5vw, 44px); }
+
+#panel {
+  grid-area: panel;
+  height: 138px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+#panel > div { width: min(100%, 360px); }
+#panel p { margin: 0; }
+.row { display: flex; justify-content: center; gap: 10px; }
+
+#status {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--soft);
+  font-weight: 700;
+}
+
+#steps { color: var(--ink); font-size: 26px; font-variant-numeric: tabular-nums; }
+#bag { display: inline-flex; gap: 4px; margin-left: 6px; }
+#bag canvas { width: 34px; height: 34px; border-radius: 10px; background: #ffffff45; }
+
+.tool {
+  flex: 1;
+  min-height: 48px;
+  margin: 6px 0;
+  border-radius: 14px;
+  background: #ffffff1f;
+  box-shadow: 0 4px 0 #0005;
+  font-weight: 800;
+}
+
+.tool:active { transform: translateY(3px); box-shadow: 0 1px 0 #0005; }
+.tool:disabled { opacity: .4; }
+#keys { color: var(--soft); font-size: 14px; font-weight: 600; }
+
+.big {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  border-radius: 18px;
+  background: var(--gold);
+  box-shadow: 0 5px 0 var(--gold-dark);
+  color: #3a2400;
+  font-size: 19px;
+  font-weight: 900;
+}
+
+.big:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--gold-dark); }
+
+.link {
+  padding: 10px 8px;
+  color: var(--soft);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#panel h2 { margin: 0 0 8px; font-size: 24px; font-weight: 900; }
+#away h2 { margin: 0; }
+#away-text { margin-bottom: 8px !important; color: #e4dcff; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+
+/* A friend's challenge */
+
+dialog {
+  width: min(92vw, 380px);
+  padding: 20px 22px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--dusk);
+  color: var(--ink);
+  text-align: center;
+}
+
+dialog::backdrop { background: #0a061acc; }
+dialog canvas { width: 180px; height: 150px; }
+dialog h2 { margin: 0 0 8px; font-size: 25px; line-height: 1.15; text-wrap: balance; }
+dialog p { margin: 0 0 18px; color: #e4dcff; font-weight: 600; }
+
+/* Wide screens: the panel stands beside the museum */
+
+@media (min-width: 600px) and (min-aspect-ratio: 1/1) {
+  main {
+    grid-template: "stage brief" 1fr "stage panel" 1.2fr / minmax(0, 1fr) clamp(250px, 30vw, 360px);
+    column-gap: 20px;
+    width: 100%;
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+
+  #brief { align-self: end; padding-bottom: 20px; }
+  #where { font-size: 18px; }
+  #panel { height: auto; align-items: start; }
+  h1 { font-size: 24px; }
+}
+
+@media (max-width: 480px) {
+  h1 { display: none; }
+  header { gap: 8px; padding: 6px 10px; }
+  #levels { gap: 4px; margin: 0 auto; }
+  #levels button { width: 32px; height: 36px; }
+}
+
+@media (max-width: 480px) and (max-height: 700px) {
+  #brief { min-height: 56px; }
+  #panel { height: 128px; }
+  #away-text { font-size: 15px; }
+}

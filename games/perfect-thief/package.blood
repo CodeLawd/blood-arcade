@@ -1,0 +1,9 @@
+/// Perfect Thief: a sneaking game. The rules and the search for a perfect heist are Blood.
+Package {
+    name: "perfect_thief"
+    version: "0.1.0"
+    entry: "perfect_thief.root"
+    deps: [Dep { name: "verify", source: .Blood }]
+    caps: []
+    ffi: Ffi { symbols: ["pt_*"] }
+}
