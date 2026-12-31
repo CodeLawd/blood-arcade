@@ -1,6 +1,6 @@
 # Connect 4
 
-**[Play it here](https://blood-arcade.vercel.app/connect-4/index.html)**. It is one of the games in the [Blood Arcade](https://github.com/CodeLawd/blood-arcade).
+**[Play it here](https://blood-arcade.vercel.app/connect-4/index.html)**. It is one of the games in the [Blood Arcade](../../README.md).
 
 Connect 4 against Smirk, a smug robot. The board is its body, its head slides over the column it is
 thinking about, and when it has a forced win it tells you: "I win in 5 moves. Nothing you can do."
@@ -10,7 +10,7 @@ browser as 17 KB of WebAssembly. JavaScript only draws and handles input.
 
 ## Play
 
-Open `dist/index.html`. It is one file and needs no server.
+Build it, then open `dist/index.html`. It is one file and needs no server.
 
 Tap a column to drop a disc, or press, slide and let go. Keys `1` to `7` work too. First to get four
 in a row wins: across, up or diagonal. Choose Easy, Medium or Hard, and who starts. After a game you

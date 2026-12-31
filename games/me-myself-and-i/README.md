@@ -1,6 +1,6 @@
 # Me, Myself and I
 
-**[Play it here](https://blood-arcade.vercel.app/me-myself-and-i/index.html)**. It is one of the games in the [Blood Arcade](https://github.com/CodeLawd/blood-arcade).
+**[Play it here](https://blood-arcade.vercel.app/me-myself-and-i/index.html)**. It is one of the games in the [Blood Arcade](../../README.md).
 
 You are robbing a museum alone. Every 10 seconds time rewinds, and your past selves do exactly what
 you did. Stand on a button, rewind, and walk through the door that past you is holding open.
