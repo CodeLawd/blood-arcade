@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Perfect Thief</title>
+<meta name="description" content="Guard the diamond. The thief tries every route at once.">
+<meta name="theme-color" content="#17122e">
+<!-- notices -->
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Perfect Thief</h1>
+  <nav id="levels" aria-label="Museums"></nav>
+  <button id="mute" class="round" aria-label="Mute sound" aria-pressed="false"></button>
+</header>
+
+<main>
+  <p id="goal" aria-live="polite"></p>
+
+  <div id="stage">
+    <canvas id="board" tabindex="0"
+      aria-label="Museum floor plan. Arrow keys move, Enter places or turns a piece, Delete removes it."></canvas>
+    <div id="bubble" aria-live="polite"></div>
+    <div id="hand" aria-hidden="true"></div>
+  </div>
+
+  <section id="panel">
+    <div id="plan">
+      <div id="tray" aria-label="Your team"></div>
+      <button id="night" class="big">Night falls</button>
+      <button id="hint" class="link" hidden>Give me a hint</button>
+    </div>
+
+    <div id="watching" hidden>
+      <p><b id="count">0</b> <span id="count-word">ghosts caught</span></p>
+      <button id="skip" class="link">Skip</button>
+    </div>
+
+    <div id="result" hidden>
+      <h2 id="result-title"></h2>
+      <p id="result-text"></p>
+      <button id="next" class="big"></button>
+      <div class="row">
+        <button id="again" class="link">Watch again</button>
+        <button id="share" class="link">Share my museum</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="challenge">
+  <canvas id="challenge-thief" width="240" height="200" aria-hidden="true"></canvas>
+  <h2 id="challenge-title"></h2>
+  <p id="challenge-text"></p>
+  <button id="accept" class="big">I'm on it</button>
+  <button id="peek" class="link">Show me their museum</button>
+</dialog>
+
+<script src="rules.js"></script>
+<script src="sound.js"></script>
+<script src="art.js"></script>
+<script src="scene.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
