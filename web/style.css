@@ -1,0 +1,150 @@
+:root {
+  --ink: #2b0d16;
+  --cream: #fff4de;
+  --wall: #a32638;
+  --floor: #5d1424;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  padding: max(20px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  background: linear-gradient(var(--wall) 0 68%, #7c1a2b 68% 69.5%, var(--floor) 69.5%) fixed;
+  color: var(--cream);
+  font: 700 17px/1.35 ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", Nunito, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 52px); line-height: 1.1; font-weight: 900; }
+
+/* The room: three cabinets side by side */
+
+main {
+  width: 100%;
+  max-width: 1080px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 3vw, 40px);
+}
+
+.cabinet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 0;
+  border: 4px solid var(--ink);
+  border-radius: 28px 28px 10px 10px;
+  background: var(--body);
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  box-shadow: 0 16px 0 -4px #2b0d1688;
+  transition: transform .22s cubic-bezier(.3, 1.6, .5, 1);
+}
+
+.thief { --body: #3b2f7a; --text: #fff6e0; --button: #ffd23f; }
+.selves { --body: #f08a24; --text: #2b1405; --button: #fffaf0; }
+.robot { --body: #17644f; --text: #f3f6df; --button: #ff5640; }
+
+.cabinet:hover { transform: translateY(-10px); }
+.cabinet:active { transform: translateY(2px); }
+
+:focus-visible { outline: 4px solid var(--cream); outline-offset: 5px; }
+
+h2 { font-size: clamp(20px, 2.3vw, 28px); line-height: 1.15; font-weight: 900; white-space: nowrap; }
+.cabinet p { text-wrap: balance; min-height: 2.7em; display: grid; place-items: center; }
+
+.screen {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  border: 5px solid var(--ink);
+  border-radius: 16px;
+}
+
+/* Joystick and start button */
+
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -16px;
+  padding: 16px 24px 22px;
+  border-top: 4px solid var(--ink);
+  background: #0003;
+}
+
+.stick { position: relative; width: 44px; height: 16px; border-radius: 50%; background: var(--ink); }
+.stick::before { content: ""; position: absolute; left: 19px; bottom: 8px; width: 6px; height: 24px; background: var(--cream); }
+.stick::after {
+  content: ""; position: absolute; left: 11px; bottom: 26px; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--button); border: 3px solid var(--ink);
+}
+
+.play {
+  padding: 8px 24px;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  background: var(--button);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+footer { font-size: 15px; text-align: center; }
+footer a { color: inherit; }
+
+/* What plays on the screens */
+
+.screen * { transform-box: view-box; }
+.beam { transform-origin: 100px -20px; animation: sweep 5s ease-in-out infinite alternate; }
+.raccoon { animation: sneak 5s ease-in-out infinite alternate; }
+.look { animation: look 3s steps(1) infinite; }
+.walker { animation: walk 6s linear infinite; }
+.first { --lag: 58px; }
+.second { --lag: 0px; }
+.third { --lag: -58px; }
+.disc { animation: drop 3.2s cubic-bezier(.5, 0, .9, .5) infinite; }
+.head { animation: slide 3.2s ease-in-out infinite; }
+
+@keyframes sweep { from { transform: rotate(28deg); } to { transform: rotate(-24deg); } }
+@keyframes sneak { from { transform: translateX(-8px); } to { transform: translateX(14px); } }
+@keyframes look { 0%, 100% { transform: none; } 55% { transform: translateX(-5px); } }
+@keyframes walk {
+  from { transform: translate(calc(var(--lag) - 60px), 108px); }
+  to { transform: translate(calc(var(--lag) + 260px), 108px); }
+}
+@keyframes drop { 0% { transform: translateY(-130px); } 22%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+@keyframes slide { 0%, 30%, 100% { transform: none; } 45%, 85% { transform: translateX(30px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen *, .cabinet { animation: none; transition: none; }
+  .walker { transform: translate(calc(var(--lag) + 100px), 108px); }
+}
+
+/* Phones: each cabinet lies on its side, so all three fit on one screen */
+
+@media (max-width: 760px) {
+  main { grid-template-columns: minmax(0, 1fr); max-width: 460px; }
+  .cabinet {
+    display: grid;
+    grid-template: "screen title" auto "screen text" 1fr "screen button" auto / 44% 1fr;
+    gap: 4px 14px;
+    padding: 12px;
+    border-radius: 22px;
+    text-align: left;
+  }
+  .screen { grid-area: screen; align-self: center; }
+  h2 { font-size: 19px; }
+  .cabinet p { min-height: 0; display: block; font-size: 15px; }
+  .panel { margin: 0; padding: 0 0 4px; border: 0; background: none; }
+  .stick { display: none; }
+  .play { padding: 5px 20px; }
+}
