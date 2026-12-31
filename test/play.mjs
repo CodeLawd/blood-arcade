@@ -139,7 +139,7 @@ async function desktop() {
     await ending(page, 'win', 'first', 'desktop-win')
 
     const text = await page.evaluate('shareText()')
-    assert.match(text, /^I beat the robot in \d+ moves on easy!/)
+    assert.match(text, /^I beat the robot at Connect 4 in \d+ moves on easy!/)
     assert.doesNotMatch(text, /file:|Users/)
 
     const played = await playedIn(page)

@@ -338,9 +338,9 @@ function shareText() {
   const count = movesOf(game.played.length)
   const youWon = outcome === (game.youStart ? 'first' : 'second')
   const level = LEVEL_NAMES[game.level]
-  let title = `Smirk beat me in ${moves(count)} on ${level}. Avenge me.`
-  if (youWon) title = `I beat the robot in ${moves(count)} on ${level}!`
-  if (outcome === 'draw') title = `I drew with the robot on ${level}.`
+  let title = `The robot beat me at Connect 4 in ${moves(count)} on ${level}. Avenge me.`
+  if (youWon) title = `I beat the robot at Connect 4 in ${moves(count)} on ${level}!`
+  if (outcome === 'draw') title = `I drew with the robot at Connect 4 on ${level}.`
   if (youWon && !game.undos && !game.hints) title += ' No undo, no hints.'
 
   const heights = Array(7).fill(0)
@@ -405,7 +405,7 @@ function refresh() {
   $('hint').disabled = game.turn !== 'you' || Boolean(brain.job)
   $('share').hidden = !over || !game.played.length
   $('replay').hidden = !over || !game.played.length
-  $('again').textContent = game.watching ? 'Play Smirk' : over ? 'Rematch' : 'New game'
+  $('again').textContent = game.watching ? 'Play' : over ? 'Rematch' : 'New game'
   for (const button of $('levels').children) {
     button.setAttribute('aria-pressed', Number(button.dataset.value) === game.level)
   }

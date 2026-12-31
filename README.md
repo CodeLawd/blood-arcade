@@ -1,6 +1,6 @@
-# Smirk
+# Connect 4
 
-Four in a row against a smug robot. The board is its body, its head slides over the column it is
+Connect 4 against Smirk, a smug robot. The board is its body, its head slides over the column it is
 thinking about, and when it has a forced win it tells you: "I win in 5 moves. Nothing you can do."
 
 All rules and all thinking are written in [Blood](https://github.com/anomalyco/blood) and run in your
