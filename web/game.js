@@ -163,7 +163,6 @@ function choose(kind) {
 function portrait(kind, size, variant = 0) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size * 2
-  canvas.style.width = canvas.style.height = `${size}px`
   const ctx = canvas.getContext('2d')
   ctx.setTransform(size * 1.7, 0, 0, size * 1.7, size, size * (kind === DOOR ? 1.27 : 1.68))
   Art.piece(ctx, kind, { facing: 2, variant })
@@ -221,17 +220,18 @@ addEventListener('pointermove', event => {
     backToPlan()
     hideHand()
     game.picked = null
-    held.picture = portrait(held.piece.kind, Math.max(60, Scene.size * 1.1), held.piece.variant)
+    held.size = Math.max(60, Scene.size * 1.1)
+    held.picture = portrait(held.piece.kind, held.size, held.piece.variant)
     held.picture.className = 'held'
+    held.picture.style.width = `${held.size}px`
     document.body.append(held.picture)
     Scene.hint = null
     Sound.pick()
   }
   // On touch screens the piece floats above the finger, and that is where it lands.
   const y = event.clientY - (held.touch ? 44 : 0)
-  const size = parseFloat(held.picture.style.width)
-  held.picture.style.left = `${event.clientX - size / 2}px`
-  held.picture.style.top = `${y - size * .62}px`
+  held.picture.style.left = `${event.clientX - held.size / 2}px`
+  held.picture.style.top = `${y - held.size * .62}px`
 
   const tile = Scene.tileAt(event.clientX, y)
   if (Scene.drag && Scene.drag.tile === tile) return
@@ -450,8 +450,9 @@ async function runNight() {
   if (!canEdit()) return
   backToPlan()
   game.picked = null
-  game.result = Rules.night(game.level, game.pieces)
-  const { secure, route, reached } = game.result
+  const result = Rules.night(game.level, game.pieces)
+  const { secure, route, reached } = result
+  game.result = result
   startShow('ghosts', PACE.ghosts)
   game.dark = 1
   Object.assign(Scene, { night: game.result, lurker: null, trail: null, hole: null, hint: null })
@@ -470,7 +471,7 @@ async function runNight() {
   Scene.shout(route.at(-1).tile, 'One got out!', 1.3)
   game.hurry = false
   game.pace = 1e9
-  setTimeout(() => { if (game.mode === 'ghosts') runHeist() }, 1100)
+  setTimeout(() => { if (game.mode === 'ghosts' && game.result === result) runHeist() }, 1100)
 }
 
 // The real thief walks the shortest way out that the search found.
@@ -576,6 +577,7 @@ function arrive(beat) {
     if (caught.length) {
       const count = Number($('count').textContent) + caught.length
       $('count').textContent = count
+      $('count-word').textContent = count === 1 ? 'ghost caught' : 'ghosts caught'
       if (!game.hurry) Sound.zap(count)
     }
     if (!game.hurry && game.pace < 1e6) Sound.tiptoe(beat)
@@ -643,7 +645,7 @@ async function share(event) {
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) return await navigator.share({ text, url })
     await navigator.clipboard.writeText(`${text}\n${url}`)
-    button.textContent = 'Copied! Now paste it to a friend'
+    button.textContent = 'Link copied!'
     setTimeout(() => { button.textContent = label }, 2200)
   } catch (error) {
     if (error.name !== 'AbortError') prompt('Copy this and send it to a friend:', `${text} ${url}`)

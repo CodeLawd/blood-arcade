@@ -259,7 +259,8 @@ const Scene = {
     if (this.hint) {
       const { x, y } = this.spot(this.hint.tile)
       this.at(x + .5, y + .78, () => {
-        ctx.globalAlpha = .45 + Math.sin(seconds * 5) * .25
+        Art.shape(ctx, null, () => ctx.arc(0, -.28, .44 + Math.sin(seconds * 5) * .04, 0, Math.PI * 2), .06, '#ffd23f')
+        ctx.globalAlpha = .75
         Art.piece(ctx, this.hint.kind, { facing: this.hint.facing, time: seconds })
       })
     }
@@ -451,10 +452,13 @@ const Scene = {
     this.addEffect(life, (ctx, age) => {
       const grow = Math.min(1, age * 8)
       ctx.globalAlpha = Math.min(1, (1 - age) * 4)
-      ctx.translate(x + .5, y - .35)
-      ctx.scale(grow, grow)
       ctx.font = '900 .5px ui-rounded, "SF Pro Rounded", system-ui, sans-serif'
       ctx.textAlign = 'center'
+      // Keep the words on the board.
+      const half = ctx.measureText(text).width / 2
+      const middle = Math.max(half - .2, Math.min(this.museum.width - half + .2, x + .5))
+      ctx.translate(middle, Math.max(.2, y - .35))
+      ctx.scale(grow, grow)
       ctx.lineWidth = .16
       ctx.lineJoin = 'round'
       ctx.strokeStyle = '#fff'

@@ -120,7 +120,8 @@ main {
 
 #bubble {
   position: absolute;
-  max-width: 190px;
+  width: max-content;
+  max-width: 200px;
   padding: 8px 14px;
   border-radius: 16px;
   background: #fff;
