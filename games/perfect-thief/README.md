@@ -28,6 +28,7 @@ Open `dist/index.html` after building. It is one file, works offline and needs n
 - Red tiles light up on the next step. A white cross marks a step that would get you caught.
 - Running stops by itself before danger.
 - Hints show the best way on from exactly where you stand. If there is none, the game says so.
+- Three stars mean nobody can do it in fewer steps. Stars raise your rank, up to Perfect Thief.
 - **Share** copies a link that holds your steps. Your friend then races your ghost.
 
 ## Build and test
@@ -91,8 +92,9 @@ come from asking the Blood module what the next step would do.
 | --- | --- |
 | `web/rules.js` | Calls the Blood module |
 | `web/game.js` | Input, heists, sharing |
-| `web/scene.js` | Draws the museum and everyone in it |
-| `web/art.js` | Draws each character and thing |
+| `web/scene.js` | Shows the museum in 3D and moves everyone in it |
+| `web/art.js` | Builds each character and thing from simple shapes |
+| `../../shared/stage.js` | Camera, light and effects, shared by all three games |
 | `web/sound.js` | Synthesised sounds |
 
 ## Licence

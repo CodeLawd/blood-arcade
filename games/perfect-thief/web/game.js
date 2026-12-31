@@ -4,44 +4,47 @@ const PLACES = [
   {
     name: 'The Corner Museum', gem: '#7df3ff', loot: 'Blue Moon diamond',
     goal: 'Steal the diamond, then get back out. Red tiles light up next!',
-    wall: '#3aa39b', front: '#1d6a70', floor: ['#3b3270', '#332b63'],
+    wall: '#2f8f89', trim: '#4fbdb3', sky: '#3b5f86', front: '#1d6a70', floor: ['#3b3270', '#332b63'],
   },
   {
     name: 'The Palm House', gem: '#ff9ec0', loot: 'Pink Orchid diamond',
     goal: 'Hide in a plant. No torch can see you there.',
-    wall: '#79a94e', front: '#3f6b3c', floor: ['#2d5250', '#274846'],
+    wall: '#66953f', trim: '#8fbf62', sky: '#3f6b4c', front: '#3f6b3c', floor: ['#2d5250', '#274846'],
   },
   {
     name: 'The Old Castle', gem: '#ff6b6b', loot: 'Dragon Heart diamond',
     goal: 'The diamond is locked away. Find the key first.',
-    wall: '#8b8fae', front: '#555a7c', floor: ['#543a45', '#4a323d'],
+    wall: '#767a9c', trim: '#a3a7c8', sky: '#5b5075', front: '#555a7c', floor: ['#543a45', '#4a323d'],
   },
   {
     name: 'The Midnight Bank', gem: '#ffd23f', loot: 'Gold Rush diamond',
     goal: 'Press the button to cut the power. It comes back after 9 steps!',
-    wall: '#4a7bc8', front: '#2b4a86', floor: ['#2c2f55', '#25284a'],
+    wall: '#3b68b3', trim: '#6191de', sky: '#33508f', front: '#2b4a86', floor: ['#2c2f55', '#25284a'],
   },
   {
     name: 'The Lost Pyramid', gem: '#b38cff', loot: 'Pharaoh diamond',
     goal: 'Grab the frying pan. It is good for one bonk.',
-    wall: '#e0aa4e', front: '#a06a2c', floor: ['#5d4034', '#52382e'],
+    wall: '#cc943c', trim: '#f0be66', sky: '#8a5a36', front: '#a06a2c', floor: ['#5d4034', '#52382e'],
   },
   {
     name: 'The Sky Vault', gem: '#7dffb8', loot: 'Northern Light diamond',
     goal: 'Taking the diamond wakes the guards. Leave by the other door!',
-    wall: '#c0569b', front: '#74306f', floor: ['#2e2a63', '#272356'],
+    wall: '#a94588', trim: '#d86bb2', sky: '#6b3a86', front: '#74306f', floor: ['#2e2a63', '#272356'],
   },
 ]
 
-const GLIDE = 170 // milliseconds per step
-const HOLD = 260 // how long to hold a direction before running
+const GLIDE = 165 // milliseconds per step
+const HOLD = 230 // how long to hold a direction before running
 const LETTERS = 'urdlw' // one per choice, for links
 const KEYS = {
   ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3, ' ': WAIT,
 }
 
 const $ = id => document.getElementById(id)
-const calm = matchMedia('(prefers-reduced-motion: reduce)')
+
+// Titles for the stars you hold, best first.
+const RANKS = [[18, 'Perfect Thief'], [14, 'Mastermind'], [10, 'Cat Burglar'], [6, 'Night Crawler'], [3, 'Sneak'], [0, 'Rookie']]
+const PHEWS = ['Phew!', 'Too close!', 'Missed me!', 'So close!']
 
 const game = {
   level: 0,
@@ -57,6 +60,8 @@ const game = {
   auto: null, // choices still to play while watching a perfect heist
   rival: null, // tiles of a friend's run
   best: {}, // fewest steps, by level
+  pars: [], // steps in a shortest heist, by level
+  lastPhew: 0, // the step of the last near miss, so they stay special
 }
 
 // --- Saved progress ---
@@ -71,9 +76,21 @@ function load() {
   }
 }
 
+// Three stars for a perfect heist, two for a good one, one for getting away at all.
+function starsFor(level, count) {
+  if (!count) return 0
+  const par = game.pars[level]
+  return count <= par ? 3 : count <= par * 1.25 ? 2 : 1
+}
+
+const allStars = () => PLACES.reduce((sum, _, level) => sum + starsFor(level, game.best[level]), 0)
+const rankOf = stars => RANKS.find(([least]) => stars >= least)[1]
+
 function save() {
   try {
     localStorage.perfectThief2 = JSON.stringify({ best: game.best, muted: Sound.muted })
+    // The lobby shows this line on the game's cabinet.
+    if (allStars()) localStorage['arcade-perfect-thief'] = `${allStars()} of 18 stars · ${rankOf(allStars())}`
   } catch {
     // See load().
   }
@@ -85,9 +102,11 @@ function openLevel(level, rival = null) {
   game.level = level
   game.rival = rival
   game.finished = null
-  Scene.place = Rules.place(level)
-  Scene.theme = PLACES[level]
+  Scene.clearWords()
+  Scene.open(Rules.place(level), PLACES[level])
+  document.body.style.setProperty('--sky', PLACES[level].sky)
   game.perfect = Rules.advise(level, Rules.start(level))
+  Sound.rise()
   $('where').textContent = `Heist ${level + 1}: ${PLACES[level].name}`
   $('card').firstChild.textContent = `Heist ${level + 1}`
   $('card').lastChild.textContent = PLACES[level].name
@@ -103,12 +122,14 @@ function restart() {
   game.auto = null
   game.queued = null
   game.held = null
-  Scene.effects = []
+  game.lastPhew = 0
+  Scene.clearWords()
   Scene.leaving = 0
   Scene.alarm = 0
-  Scene.flip = false
+  Scene.heading = 0
   show(game.moments[0], game.moments[0])
   Scene.glide = 1
+  Scene.settleThief()
   settle()
   drawLevels()
 }
@@ -148,6 +169,9 @@ function step(choice) {
   game.steps.push(choice)
   game.outcome = outcome
   game.by = by
+  // The light falls where you stood a moment ago.
+  game.phew = outcome === FINE && now.tile !== was.tile && Scene.danger.tiles.has(was.tile)
+    && game.mode === 'play' && game.steps.length - game.lastPhew > 6
   show(before, after)
   moveRival()
   Sound.step(game.steps.length, now.loot)
@@ -169,15 +193,15 @@ function arrive() {
 
   if (now.cold !== was.cold) {
     Sound.bonk()
-    Scene.shout(now.tile, 'BONK!', '#ffb01f')
+    Scene.shout(now.tile, 'BONK!', 'gold')
     Scene.burst(now.tile)
-    if (!calm.matches) Scene.shake = Scene.seconds + .25
+    Scene.stage.shake(.16)
   }
   if (game.outcome === CAUGHT) return caught()
   if (now.loot && !was.loot) {
     Sound.loot()
     Scene.burst(now.tile, PLACES[game.level].gem)
-    Scene.shout(now.tile, 'GOT IT!', '#1fa866')
+    Scene.shout(now.tile, 'GOT IT!', 'good')
   }
   if ((now.key && !was.key) || (now.pan && !was.pan)) {
     Sound.item()
@@ -185,11 +209,16 @@ function arrive() {
   }
   if (mark === 'B' && was.tile !== now.tile) {
     Sound.power(false)
-    Scene.shout(now.tile, 'Lights out!', '#5a4bd6')
+    Scene.shout(now.tile, 'Lights out!', 'cool')
   }
   if (was.outage === 1 && !now.outage) Sound.power(true)
   if (mark === 'P' && was.tile !== now.tile) Sound.rustle()
   if (game.outcome === AWAY) return away()
+  if (game.phew) {
+    game.lastPhew = game.steps.length
+    Sound.phew()
+    Scene.shout(now.tile, PHEWS[game.steps.length % PHEWS.length], 'cool', .8)
+  }
   settle()
 }
 
@@ -203,7 +232,7 @@ function settle() {
   $('goal').textContent = game.mode === 'show'
     ? 'This is a perfect heist. Nobody can do it in fewer steps.'
     : now.loot ? 'You have it! Now get out!' : PLACES[game.level].goal
-  $('bag').replaceChildren(...['key', 'pan'].filter(item => now[item]).map(portrait))
+  $('bag').replaceChildren(...['key', 'pan'].filter(item => now[item]).map(item => BAG[item]))
   moveRival()
   findDanger(thief)
 }
@@ -236,7 +265,7 @@ function caught() {
   game.caughtAt = performance.now()
   Object.assign(Scene, { mood: 'sad', spotter: game.by, danger: { tiles: new Set(), steps: new Set() } })
   Scene.shout(kind ? here().look[game.by].tile : tile, kind === CAMERA ? 'Smile!' : kind ? 'HEY!' : 'ZAP!')
-  if (!calm.matches) Scene.shake = Scene.seconds + .3
+  Scene.stage.shake(.2)
   Sound.caught()
   $('goal').textContent = 'So close. Nobody saw that, right?'
   $('caught-title').textContent = kind === CAMERA ? 'Caught on camera!' : kind ? 'Busted!' : 'Laser!'
@@ -245,6 +274,7 @@ function caught() {
 
 function away() {
   const { level, steps, perfect } = game
+  const rankBefore = rankOf(allStars())
   if (game.mode === 'show') {
     game.auto = null
   } else {
@@ -253,20 +283,25 @@ function away() {
     save()
   }
   const count = game.finished ? game.finished.length : steps.length
+  const stars = starsFor(level, count)
   const spare = count - perfect.length
   game.mode = 'away'
   Scene.danger = { tiles: new Set(), steps: new Set() }
   Scene.rival = null
   Scene.mood = 'smug'
   Scene.leaving = .01
-  if (!calm.matches) Scene.confetti()
+  Scene.confetti()
   Sound.win()
+  showStars(stars)
   drawLevels()
   $('goal').textContent = `The ${PLACES[level].loot} is yours!`
   $('away-title').textContent = spare ? 'You got away!' : 'The perfect heist!'
+  const rank = rankOf(allStars())
+  $('rank').textContent = rank === rankBefore ? `${rank} · ${allStars()} of 18 stars` : `New rank: ${rank}!`
+  $('rank').classList.toggle('new', rank !== rankBefore)
   const race = game.rival && game.finished ? raceResult(count) : ''
   $('away-text').textContent = race + (spare
-    ? `${count} steps. A perfect thief needs ${perfect.length}.`
+    ? `${count} steps. ${spare < 4 ? `Only ${spare} too many!` : `A perfect thief needs ${perfect.length}.`}`
     : `${count} steps. Nobody can do it in fewer.`)
   const last = level === PLACES.length - 1
   $('next').textContent = last ? 'Share my heist' : 'Next heist'
@@ -289,7 +324,7 @@ function rewind() {
   game.mode = 'play'
   game.outcome = FINE
   game.queued = null
-  Scene.effects = []
+  Scene.clearWords()
   show(undone, here())
   Scene.glide = 1
   Sound.rewind()
@@ -323,13 +358,16 @@ function watchPerfect() {
 
 function showPanel(name) {
   for (const id of ['play', 'caught', 'away', 'show']) $(id).hidden = id !== name
+  document.body.className = name
 }
 
 function drawLevels() {
   $('levels').replaceChildren(...PLACES.map((place, level) => {
     const button = document.createElement('button')
+    const stars = starsFor(level, game.best[level])
     button.textContent = level + 1
-    button.setAttribute('aria-label', `Heist ${level + 1}, ${place.name}${game.best[level] ? ', done' : ''}`)
+    button.dataset.stars = '★'.repeat(stars)
+    button.setAttribute('aria-label', `Heist ${level + 1}, ${place.name}${stars ? `, ${stars} of 3 stars` : ''}`)
     button.className = game.best[level] ? 'won' : ''
     if (level === game.level) button.setAttribute('aria-current', 'true')
     button.onclick = () => { Sound.pick(); openLevel(level) }
@@ -337,14 +375,19 @@ function drawLevels() {
   }))
 }
 
-// A small picture of something in the bag.
-function portrait(item) {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 68
-  const ctx = canvas.getContext('2d')
-  ctx.setTransform(90, 0, 0, 90, 34, 66)
-  Art[item](ctx)
-  return canvas
+const BAG = { key: '🔑', pan: '🍳' }
+
+// Stars land one after the other, each with its own note.
+function showStars(count) {
+  $('stars').setAttribute('aria-label', `${count} of 3 stars`)
+  $('stars').replaceChildren(...[0, 1, 2].map(i => {
+    const star = document.createElement('i')
+    star.textContent = '★'
+    star.className = i < count ? 'on' : ''
+    star.style.animationDelay = `${.35 + i * .22}s`
+    if (i < count) Sound.star(i)
+    return star
+  }))
 }
 
 // --- Input ---
@@ -469,10 +512,11 @@ function openLink() {
   const count = link.tiles.length - 1
   $('challenge-title').textContent = `A friend stole the ${PLACES[link.level].loot} in ${count} steps.`
   $('challenge-text').textContent = 'Their ghost will run beside you. Can you beat it?'
-  const ctx = $('challenge-thief').getContext('2d')
-  ctx.setTransform(190, 0, 0, 190, 120, 180)
-  ctx.clearRect(-2, -2, 4, 4)
-  Art.thief(ctx, { mood: 'smug', loot: PLACES[link.level].gem, time: .4 })
+  const friend = Art.raccoon()
+  friend.loot.add(Art.diamond(PLACES[link.level].gem))
+  friend.loot.visible = true
+  friend.move({ time: .4, mood: 'smug' })
+  Scene.stage.portrait(friend.root, $('challenge-thief'), { height: 1.35 })
   $('accept').onclick = () => $('challenge').close()
   $('challenge').showModal()
   return true
@@ -514,6 +558,7 @@ let before = 0
 
 function frame(now) {
   const passed = Math.min(100, now - before)
+  let extra = 0
   before = now
   Scene.seconds += passed / 1000
   const alarmed = read(here().thief).loot && game.mode !== 'away' ? 1 : 0
@@ -521,8 +566,12 @@ function frame(now) {
   if (Scene.leaving) Scene.leaving = Math.min(1, Scene.leaving + passed / 700)
 
   if (Scene.glide < 1) {
-    Scene.glide = Math.min(1, Scene.glide + passed / GLIDE)
-    if (Scene.glide === 1) arrive()
+    Scene.glide += passed / GLIDE
+    if (Scene.glide >= 1) {
+      extra = Scene.glide - 1
+      Scene.glide = 1
+      arrive()
+    }
   }
   if (Scene.glide === 1) {
     if (game.auto?.length) step(game.auto.shift())
@@ -531,15 +580,17 @@ function frame(now) {
       game.queued = null
       step(queued)
     } else keepRunning()
+    // Time left over goes into the next step, so a run has no hitches.
+    if (Scene.glide === 0) Scene.glide = Math.min(.9, extra)
   }
-  Scene.draw()
+  Scene.draw(passed / 1000)
   requestAnimationFrame(frame)
 }
 
 Rules.load().then(() => {
   load()
-  Scene.canvas = $('board')
-  Scene.ctx = $('board').getContext('2d')
+  game.pars = PLACES.map((_, level) => Rules.advise(level, Rules.start(level)).length)
+  Scene.start($('board'))
   drawMute()
   if (!openLink()) {
     const next = PLACES.findIndex((_, level) => !game.best[level])

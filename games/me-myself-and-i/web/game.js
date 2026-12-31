@@ -39,6 +39,9 @@ function loadBest() {
 function saveBest() {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(best))
+    // The lobby shows this line on the game's cabinet.
+    const stars = ROOMS.reduce((sum, _, number) => sum + starsFor(engine.room(number), best[number]), 0)
+    localStorage.setItem('arcade-me-myself-and-i', `${stars} of ${ROOMS.length * 3} stars`)
   } catch {
     // Private windows may refuse storage. The game works without it.
   }
@@ -69,8 +72,10 @@ function startLoop() {
   queue = []
   leftButton = false
   bubbled = false
+  scene.setMood('play')
   scene.show(framesNow(), tapes(), 0)
   scene.popIn(me())
+  if (past.length > 0) sound.arrive()
   buildCrew()
   refresh()
 }
@@ -114,7 +119,7 @@ function runBackwards(done) {
   sound.rewind()
   scene.hush()
   setClock(LOOP)
-  scene.run(keys.length, 0, 350 + keys.length * 35, done)
+  scene.run(keys.length, 0, 450 + keys.length * 45, done)
 }
 
 // Takes back this loop, or the last recorded one if this loop has not started.
@@ -187,9 +192,9 @@ function win() {
   setLine('')
   scene.pointer.cell = null
   scene.pointer.hintKey = null
-  const exit = room.tiles.indexOf('E')
-  scene.burst(exit, 70, ['#ffc928', '#e63946', '#2f7df6', '#17b8a6', '#fffaf0'], 6)
-  setTimeout(() => mode === 'won' && scene.burst(exit, 50, ['#ffc928', '#f472b6', '#fffaf0'], 7), 350)
+  scene.setMood('party')
+  scene.confetti()
+  scene.burst(room.tiles.indexOf('E'), 40, ['#ffc928', '#e63946', '#2f7df6', '#17b8a6', '#fffaf0'], 5)
 
   const last = room.number === engine.roomCount - 1
   const finished = tapes()
@@ -197,12 +202,13 @@ function win() {
     title: last ? 'You robbed the place!' : `Out with ${crew} of you!`,
     text: crew === room.fewest
       ? 'That’s the fewest possible. The computer tried every other way.'
-      : `It can be done with ${room.fewest}. Fancy another go?`,
+      : `So close! It can be done with ${room.fewest}. Fancy another go?`,
+    stars: starsFor(room, crew),
     main: last ? ['Back to room 1', () => openRoom(0)] : ['Next room', () => openRoom(room.number + 1)],
     share: () => share(finished),
     again: () => openRoom(room.number),
   })
-  setTimeout(() => replay('won', finished, keys.length), 1300)
+  setTimeout(() => replay('won', finished, keys.length), 2600)
 }
 
 function runOut() {
@@ -221,9 +227,11 @@ function runOut() {
 function replay(during, heist, ticks) {
   if (mode !== during || scene.busy()) return
   const number = room.number
+  scene.setMood('film')
   scene.show(engine.play(number, heist, ticks), heist, 0)
   scene.run(0, ticks, ticks * REPLAY_STEP_MS, () => {
-    setTimeout(() => room.number === number && replay(during, heist, ticks), 1200)
+    scene.setMood('party')
+    setTimeout(() => room.number === number && replay(during, heist, ticks), 1800)
   })
 }
 
@@ -304,12 +312,17 @@ function setClock(seconds) {
   find('clock').classList.toggle('late', seconds <= 3)
 }
 
+// Three stars for the fewest selves possible, one less for each spare one.
+const starsFor = ({ fewest }, crew) => (crew ? Math.max(1, 3 - (crew - fewest)) : 0)
+
 function buildRooms() {
   find('rooms').replaceChildren(...ROOMS.map((words, number) => {
     const button = document.createElement('button')
+    const stars = starsFor(engine.room(number), best[number])
     button.textContent = number + 1
+    button.dataset.stars = '★'.repeat(stars)
     button.title = words.title
-    button.setAttribute('aria-label', `Room ${number + 1}: ${words.title}${best[number] ? ', done' : ''}`)
+    button.setAttribute('aria-label', `Room ${number + 1}: ${words.title}${stars ? `, ${stars} of 3 stars` : ''}`)
     if (number === room.number) button.setAttribute('aria-current', 'true')
     button.classList.toggle('done', number in best)
     button.onclick = () => openRoom(number)
@@ -324,10 +337,7 @@ function buildCrew() {
     place.className = who < me() ? 'past' : who === me() ? 'now' : 'empty'
     const face = document.createElement('canvas')
     face.width = face.height = 96
-    if (who <= me()) {
-      const pose = { colour: SELF_COLOURS[who], facing: KEY.down, stride: 0, hop: 0, breath: 0 }
-      drawSelf(face.getContext('2d'), 48, 88, 100, pose)
-    }
+    if (who <= me()) scene.face(who, face)
     const label = document.createElement('span')
     label.textContent = name
     place.append(face, label)
@@ -335,7 +345,8 @@ function buildCrew() {
   }))
 }
 
-function openCard({ title, text, main, share, again }) {
+function openCard({ title, text, main, share, again, stars }) {
+  showStars(stars)
   find('card-title').textContent = title
   find('card-text').textContent = text
   find('card-main').textContent = main[0]
@@ -346,6 +357,21 @@ function openCard({ title, text, main, share, again }) {
   onCard = { main: main[1], share, again }
   find('card').hidden = false
   find('controls').classList.add('away')
+}
+
+// Stars land one after the other, each with its own note.
+function showStars(count) {
+  find('stars').hidden = !count
+  if (!count) return
+  find('stars').setAttribute('aria-label', `${count} of 3 stars`)
+  find('stars').replaceChildren(...[0, 1, 2].map((i) => {
+    const star = document.createElement('i')
+    star.textContent = '★'
+    star.className = i < count ? 'on' : ''
+    star.style.animationDelay = `${0.35 + i * 0.22}s`
+    if (i < count) sound.star(i)
+    return star
+  }))
 }
 
 function closeCard() {

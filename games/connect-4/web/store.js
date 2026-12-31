@@ -8,6 +8,14 @@ const store = {
       return null
     }
   },
+  /** The lobby shows this line on the game's cabinet. */
+  tellLobby(text) {
+    try {
+      localStorage.setItem('arcade-connect-4', text)
+    } catch {
+      // As below.
+    }
+  },
   write(key, value) {
     try {
       localStorage.setItem(`smirk-${key}`, JSON.stringify(value))

@@ -46,8 +46,10 @@
     </div>
 
     <div id="away" hidden>
+      <p id="stars" role="img"></p>
       <h2 id="away-title"></h2>
       <p id="away-text" aria-live="polite"></p>
+      <p id="rank"></p>
       <button id="next" class="big"></button>
       <div class="row">
         <button id="again" class="link">Try again</button>
@@ -63,12 +65,14 @@
 </main>
 
 <dialog id="challenge">
-  <canvas id="challenge-thief" width="240" height="200" aria-hidden="true"></canvas>
+  <canvas id="challenge-thief" width="320" height="320" aria-hidden="true"></canvas>
   <h2 id="challenge-title"></h2>
   <p id="challenge-text"></p>
   <button id="accept" class="big">Race them</button>
 </dialog>
 
+<script src="../../../shared/three.min.js"></script>
+<script src="../../../shared/stage.js"></script>
 <script src="rules.js"></script>
 <script src="sound.js"></script>
 <script src="art.js"></script>

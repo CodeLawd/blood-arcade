@@ -1,406 +1,351 @@
-// Draws the cast and the furniture. Everything is measured in tiles: the caller scales the canvas
-// so that one unit is one tile, and moves the origin to where the character's feet are.
+// Builds the cast and the furniture from simple shapes. One unit is one tile, the feet stand at
+// the origin, and everybody faces the camera (+z) until something turns them.
 
 const INK = '#1b1436'
+const FUR = '#b9b4ca'
+const DARK_FUR = '#2f2846'
 const STEP_X = [0, 1, 0, -1]
 const STEP_Y = [-1, 0, 1, 0]
+const { part, group, ball, box, pill, drum, ring, line, glow, paint } = Stage
 
 const Art = {
-  // `path` is a function that traces a shape; it is filled, then outlined if `line` is given.
-  shape(ctx, fill, path, line = 0, stroke = INK) {
-    ctx.beginPath()
-    path()
-    if (fill) {
-      ctx.fillStyle = fill
-      ctx.fill()
-    }
-    if (line) {
-      ctx.lineWidth = line
-      ctx.strokeStyle = stroke
-      ctx.lineJoin = ctx.lineCap = 'round'
-      ctx.stroke()
-    }
-  },
-
-  oval(ctx, fill, x, y, rx, ry = rx, line = 0) {
-    this.shape(ctx, fill, () => ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2), line)
-  },
-
-  box(ctx, fill, x, y, w, h, r = 0, line = 0) {
-    this.shape(ctx, fill, () => ctx.roundRect(x, y, w, h, r), line)
-  },
-
-  shadow(ctx, width = .3) {
-    this.oval(ctx, '#0a061a66', 0, 0, width, width * .35)
-  },
-
-  eyes(ctx, x, y, gap, size, look, color = '#fff') {
-    for (const side of [-1, 1]) {
-      this.oval(ctx, color, x + side * gap, y, size, size * 1.15)
-      this.oval(ctx, INK, x + side * gap + look[0] * size * .45, y + look[1] * size * .45, size * .55)
-    }
-  },
-
-  // `stride` runs 0..1 over a step and is 0 when standing. `variant` picks hair and skin.
-  guard(ctx, { facing = 2, stride = 0, variant = 0, mood = 'calm' }) {
-    const [skin, hair] = [['#f2b98c', '#6b3b1f'], ['#8d5636', '#22160f'], ['#ffd9b5', '#d9822b']][variant % 3]
-    const bob = Math.abs(Math.sin(stride * Math.PI)) * .05
-    const swing = Math.sin(stride * Math.PI * 2) * .07
-    const [lookX, lookY] = [STEP_X[facing], STEP_Y[facing]]
-    this.shadow(ctx)
-
-    this.box(ctx, INK, -.17, -.12 + Math.min(0, swing), .14, .13, .05)
-    this.box(ctx, INK, .03, -.12 - Math.max(0, swing), .14, .13, .05)
-
-    ctx.save()
-    ctx.translate(0, -bob - (mood === 'shocked' ? .06 : 0))
-    this.box(ctx, '#2f6df0', -.24, -.44, .48, .36, .14, .035)
-    if (facing !== 0) {
-      this.oval(ctx, '#ffd23f', -.1 + lookX * .05, -.31, .045)
-      this.box(ctx, '#1d3f9e', -.24, -.19, .48, .06)
-    }
-
-    // Head, then a face that slides towards where the guard looks.
-    this.oval(ctx, facing === 0 ? hair : skin, 0, -.56, .22, .2, .035)
-    if (facing !== 0) {
-      const x = lookX * .08
-      if (mood === 'shocked') this.eyes(ctx, x, -.57, .08, .065, [0, 0])
-      else this.eyes(ctx, x, -.57, .08, .045, [lookX, lookY])
-      this.shape(ctx, hair, () => {
-        ctx.ellipse(x - .06, -.48, .075, .038, -.25, 0, Math.PI * 2)
-        ctx.ellipse(x + .06, -.48, .075, .038, .25, 0, Math.PI * 2)
-      })
-    }
-
-    // Cap with a badge.
-    this.box(ctx, '#1d3f9e', -.23, -.78, .46, .15, .07, .035)
-    if (facing !== 0) {
-      this.box(ctx, INK, -.2 + lookX * .08, -.66, .4, .05, .025)
-      this.oval(ctx, '#ffd23f', lookX * .1, -.72, .04)
-    }
-
-    if (mood === 'shocked') {
-      this.shape(ctx, null, () => {
-        ctx.moveTo(-.22, -.38)
-        ctx.lineTo(-.36, -.62)
-        ctx.moveTo(.22, -.38)
-        ctx.lineTo(.36, -.62)
-      }, .08, '#2f6df0')
-    } else {
-      this.torch(ctx, facing)
-    }
-    ctx.restore()
-  },
-
-  torch(ctx, facing) {
-    if (facing === 0) return
-    ctx.save()
-    ctx.translate(STEP_X[facing] * .24 || .16, -.26)
-    ctx.rotate(facing === 1 ? 0 : facing === 3 ? Math.PI : Math.PI / 2)
-    this.box(ctx, '#4b4668', -.06, -.045, .16, .09, .03, .025)
-    this.box(ctx, '#ffe89a', .09, -.06, .06, .12, .02, .025)
-    ctx.restore()
-  },
-
-  camera(ctx, { facing = 2, time = 0 }) {
-    this.shadow(ctx, .22)
-    this.box(ctx, '#3b3560', -.04, -.42, .08, .42, .03, .03)
-    ctx.save()
-    ctx.translate(0, -.5)
-    const [x, y] = [STEP_X[facing], STEP_Y[facing]]
-    this.box(ctx, '#f4f0ff', -.24, -.17, .48, .34, .12, .035)
-    if (facing === 0) {
-      this.box(ctx, '#b9aee6', -.12, -.07, .24, .14, .04)
-    } else {
-      this.oval(ctx, INK, x * .12, y * .02, .13)
-      this.oval(ctx, '#ff5470', x * .15, y * .04, .075)
-      this.oval(ctx, '#fff', x * .15 + .03, y * .04 - .03, .022)
-    }
-    this.oval(ctx, Math.sin(time * 5) > 0 ? '#ff5470' : '#7a2440', -.16, -.21, .035)
-    ctx.restore()
-  },
-
-  // A doorway; `locked` puts the door in it.
-  frame(ctx, across, locked) {
-    if (!locked) {
-      ctx.save()
-      ctx.setLineDash([.09, .08])
-      this.box(ctx, '#ffb86b1f', -.4, -.4, .8, .8, .08)
-      this.shape(ctx, null, () => ctx.roundRect(-.4, -.4, .8, .8, .08), .045, '#ffb86b')
-      ctx.restore()
-    }
-    const posts = across ? [[-.5, -.5], [.38, -.5]] : [[-.5, -.5], [-.5, .3]]
-    for (const [x, y] of posts) this.box(ctx, '#a9602c', x, y, across ? .12 : 1, across ? 1 : .2, .03, .025)
-  },
-
-  door(ctx) {
-    this.box(ctx, '#d98141', -.4, -.72, .8, 1.12, .07, .04)
-    this.box(ctx, '#b9652c', -.31, -.62, .62, .38, .04)
-    this.box(ctx, '#b9652c', -.31, -.14, .62, .44, .04)
-    this.shape(ctx, null, () => ctx.arc(0, -.2, .1, Math.PI, 0), .05, '#f4f0ff')
-    this.box(ctx, '#ffd23f', -.15, -.2, .3, .25, .05, .035)
-    this.oval(ctx, INK, 0, -.1, .035)
-    this.box(ctx, INK, -.015, -.1, .03, .08)
-  },
-
-  diamond(ctx, time = 0, color = '#7df3ff') {
-    const float = Math.sin(time * 2.4) * .03
-    ctx.save()
-    ctx.translate(0, -.42 + float)
-    this.shape(ctx, color, () => {
-      ctx.moveTo(-.2, -.06)
-      ctx.lineTo(-.11, -.18)
-      ctx.lineTo(.11, -.18)
-      ctx.lineTo(.2, -.06)
-      ctx.lineTo(0, .18)
-      ctx.closePath()
-    }, .035)
-    this.shape(ctx, '#ffffffb0', () => {
-      ctx.moveTo(-.08, -.06)
-      ctx.lineTo(0, -.18)
-      ctx.lineTo(.08, -.06)
-      ctx.lineTo(0, .18)
-      ctx.closePath()
+  // Two eyes. Returns the pupils, to be moved by `gaze`.
+  eyes(parent, y, z, gap, size) {
+    return [-1, 1].map(side => {
+      part(parent, ball, '#ffffff', [side * gap, y, z], [size, size * 1.15, size * .7])
+      return part(parent, ball, INK, [side * gap, y, z + size * .5], size * .52)
     })
-    this.shape(ctx, null, () => { ctx.moveTo(-.2, -.06); ctx.lineTo(.2, -.06) }, .02)
-    ctx.restore()
-    for (const i of [0, 1, 2]) {
-      const pulse = Math.max(0, Math.sin(time * 3 + i * 2.1))
-      this.star(ctx, [-.27, .28, .1][i], [-.55, -.38, -.74][i], .08 * pulse)
-    }
-  },
-
-  star(ctx, x, y, size, color = '#fff') {
-    this.shape(ctx, color, () => {
-      for (let i = 0; i < 8; i++) {
-        const reach = i % 2 ? size * .3 : size
-        const angle = i * Math.PI / 4
-        ctx.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach)
-      }
-    })
-  },
-
-  pedestal(ctx) {
-    this.shadow(ctx, .36)
-    this.box(ctx, '#8f2447', -.28, -.2, .56, .24, .06, .035)
-    this.box(ctx, '#e0486f', -.32, -.27, .64, .13, .06, .035)
-  },
-
-  // Out for the count, or just asleep on the job.
-  sleeper(ctx, { variant = 0, time = 0, bonked = false }) {
-    ctx.save()
-    ctx.translate(.3, -.02)
-    ctx.rotate(-Math.PI / 2)
-    this.guard(ctx, { facing: 0, variant })
-    ctx.restore()
-    for (const i of [0, 1, 2]) {
-      if (bonked) {
-        const angle = time * 4 + i * 2.1
-        this.star(ctx, -.28 + Math.cos(angle) * .24, -.5 + Math.sin(angle) * .08, .1, '#ffd23f')
-      } else {
-        const rise = (time * .5 + i / 3) % 1
-        ctx.save()
-        ctx.globalAlpha *= 1 - rise
-        ctx.font = `900 ${.16 + rise * .12}px system-ui, sans-serif`
-        ctx.fillStyle = '#fff'
-        ctx.fillText('z', -.2 + rise * .22, -.42 - rise * .4)
-        ctx.restore()
-      }
-    }
-  },
-
-  // Drawn after whoever hides in it, so that only the eyes show.
-  plant(ctx, hidden, time = 0) {
-    this.shadow(ctx, .3)
-    const sway = Math.sin(time * 1.6) * .02 + (hidden ? Math.sin(time * 14) * .008 : 0)
-    for (const [x, y, size, color] of [
-      [-.2, -.42, .2, '#2c8a4b'], [.2, -.42, .2, '#2c8a4b'], [0, -.62, .24, '#37a85c'],
-      [-.12, -.38, .19, '#4cc274'], [.13, -.38, .19, '#4cc274'],
-    ]) this.oval(ctx, color, x + sway * (-y * 3), y, size, undefined, .03)
-    if (hidden) {
-      this.box(ctx, '#2b2540', -.17, -.55, .34, .14, .07)
-      this.eyes(ctx, 0, -.48, .08, .05, [Math.sin(time * 2), 0])
-    }
-    this.shape(ctx, '#c9683c', () => {
-      ctx.moveTo(-.2, -.24)
-      ctx.lineTo(.2, -.24)
-      ctx.lineTo(.14, .02)
-      ctx.lineTo(-.14, .02)
-      ctx.closePath()
-    }, .035)
-    this.box(ctx, '#e08150', -.23, -.29, .46, .09, .03, .035)
-  },
-
-  key(ctx, time = 0) {
-    this.shadow(ctx, .16)
-    ctx.save()
-    ctx.translate(0, -.36 + Math.sin(time * 3) * .04)
-    ctx.rotate(.5)
-    this.shape(ctx, null, () => ctx.arc(-.1, 0, .09, 0, Math.PI * 2), .13, INK)
-    this.shape(ctx, null, () => { ctx.moveTo(0, 0); ctx.lineTo(.22, 0); ctx.lineTo(.22, .09); ctx.moveTo(.13, 0); ctx.lineTo(.13, .07) }, .12, INK)
-    this.shape(ctx, null, () => ctx.arc(-.1, 0, .09, 0, Math.PI * 2), .06, '#ffd23f')
-    this.shape(ctx, null, () => { ctx.moveTo(0, 0); ctx.lineTo(.22, 0); ctx.lineTo(.22, .09); ctx.moveTo(.13, 0); ctx.lineTo(.13, .07) }, .06, '#ffd23f')
-    ctx.restore()
-  },
-
-  pan(ctx, time = 0, tilt = -.6) {
-    ctx.save()
-    ctx.translate(0, -.34 + Math.sin(time * 3 + 1) * .04)
-    ctx.rotate(tilt)
-    this.box(ctx, '#c9683c', .14, -.035, .28, .07, .03, .03)
-    this.oval(ctx, '#4b4668', -.02, 0, .19, .19, .035)
-    this.oval(ctx, '#2b2540', -.02, 0, .13)
-    this.oval(ctx, '#8c86b3', -.07, -.05, .03)
-    ctx.restore()
-  },
-
-  // The power button. `left` is how many steps the lights stay out.
-  button(ctx, left) {
-    this.box(ctx, '#4b4668', -.3, -.22, .6, .34, .08, .035)
-    this.box(ctx, left ? '#7a2440' : '#ff5470', -.18, left ? -.24 : -.33, .36, left ? .12 : .2, .07, .035)
-    if (!left) this.box(ctx, '#ff9db0', -.12, -.3, .16, .05, .02)
-  },
-
-  laser(ctx, flat, live, warn, time) {
-    ctx.save()
-    if (!flat) ctx.rotate(Math.PI / 2)
-    if (live) {
-      const glow = .1 + Math.sin(time * 20) * .02
-      for (const y of [-.2, .02, .24]) {
-        this.box(ctx, '#ff547055', -.5, y - glow, 1, glow * 2)
-        this.box(ctx, '#ffd9df', -.5, y - .02, 1, .04)
-      }
-    } else {
-      ctx.globalAlpha *= warn ? .55 + Math.sin(time * 18) * .4 : .35
-      ctx.setLineDash([.06, .1])
-      for (const y of [-.2, .02, .24]) {
-        this.shape(ctx, null, () => { ctx.moveTo(-.5, y); ctx.lineTo(.5, y) }, .035, '#ff5470')
-      }
-    }
-    ctx.restore()
   },
 
   // The perfect thief is a raccoon: nature already gave it the mask.
-  // mood: 'sneak', 'smug' or 'sad'. `flip` faces it left. `loot` is the diamond's colour, if held.
-  thief(ctx, { stride = 0, loot = null, pan = false, mood = 'sneak', flip = false, look = [.6, 0], time = 0 }) {
-    const hop = Math.abs(Math.sin(stride * Math.PI)) * .09
-    const swing = Math.sin(stride * Math.PI * 2) * .06
-    this.shadow(ctx, .28)
-    ctx.save()
-    if (flip) ctx.scale(-1, 1)
-    ctx.translate(0, -hop)
+  raccoon({ see = 1 } = {}) {
+    const root = group()
+    const body = group(root)
+    const tint = see < 1 ? color => glow('#8dffd8', { opacity: see, depthWrite: true }) : color => color
 
-    // Ringed tail, waving behind.
-    ctx.save()
-    ctx.translate(-.2, -.14)
-    ctx.rotate(Math.sin(time * 4) * .15)
-    for (let i = 0; i < 5; i++) {
-      this.oval(ctx, i % 2 ? '#2b2540' : '#9a95ad', -.05 - i * .055, -.02 - i * .07, .1 - i * .008, undefined, .025)
-    }
-    ctx.restore()
+    const stripes = see < 1 ? tint() : keepPaint('stripes', () => new THREE.MeshStandardMaterial({
+      roughness: .8,
+      map: Stage.picture(4, 64, (g, w, h) => {
+        for (let i = 0; i < 8; i++) {
+          g.fillStyle = i % 2 ? '#fbf8ff' : DARK_FUR
+          g.fillRect(0, i * h / 8, w, h / 8)
+        }
+      }),
+    }))
+    part(body, ball, stripes, [0, .27, 0], [.2, .21, .175])
 
-    this.box(ctx, '#2b2540', -.15, -.1 + Math.min(0, swing), .13, .11, .05)
-    this.box(ctx, '#2b2540', .03, -.1 - Math.max(0, swing), .13, .11, .05)
-
-    // Striped jumper.
-    this.box(ctx, '#f4f0ff', -.2, -.38, .4, .31, .13, .035)
-    ctx.save()
-    ctx.beginPath()
-    ctx.roundRect(-.185, -.365, .37, .28, .12)
-    ctx.clip()
-    for (const y of [-.32, -.22, -.12]) this.box(ctx, '#2b2540', -.2, y, .4, .05)
-    ctx.restore()
-
-    // Ears, head, mask.
-    for (const side of [-1, 1]) {
-      this.oval(ctx, '#9a95ad', side * .17, -.72, .085, .09, .035)
-      this.oval(ctx, '#ffb3c4', side * .17, -.71, .04)
-    }
-    this.oval(ctx, '#b9b4ca', 0, -.54, .27, .22, .035)
-    this.oval(ctx, '#f4f0ff', 0, -.45, .13, .09)
-    this.shape(ctx, '#2b2540', () => {
-      ctx.ellipse(-.115, -.555, .125, .085, -.2, 0, Math.PI * 2)
-      ctx.ellipse(.115, -.555, .125, .085, .2, 0, Math.PI * 2)
+    const legs = [-1, 1].map(side => {
+      const leg = group(body, side * .09, .15, 0)
+      part(leg, pill(.055, .07), tint(DARK_FUR), [0, -.06, 0])
+      part(leg, ball, tint(DARK_FUR), [0, -.12, .03], [.06, .035, .09])
+      return leg
     })
-    if (mood === 'smug') {
-      for (const side of [-1, 1]) {
-        this.shape(ctx, null, () => ctx.arc(side * .11, -.535, .05, Math.PI * 1.1, Math.PI * 1.9), .035, '#fff')
-      }
-    } else {
-      this.eyes(ctx, 0, -.555, .11, .055, mood === 'sad' ? [0, 1] : look)
-    }
-    this.oval(ctx, INK, 0, -.475, .035, .025)
-    this.shape(ctx, null, () => {
-      if (mood === 'sad') ctx.arc(0, -.37, .05, Math.PI * 1.2, Math.PI * 1.8)
-      else ctx.arc(.01, -.45, .07, .15 * Math.PI, .85 * Math.PI)
-    }, .025)
-    if (mood === 'sad') this.oval(ctx, '#7df3ff', .17, -.45 + (time * .5 % 1) * .2, .025, .04)
-    ctx.restore()
+    const arms = [-1, 1].map(side => {
+      const arm = group(body, side * .18, .36, .02)
+      part(arm, pill(.045, .1), tint('#fbf8ff'), [side * .03, -.07, 0], 1, [0, 0, side * .35])
+      part(arm, ball, tint(DARK_FUR), [side * .06, -.15, 0], .055)
+      return arm
+    })
 
-    if (loot) {
-      ctx.save()
-      ctx.translate(0, .16 - hop)
-      this.diamond(ctx, time, loot)
-      ctx.restore()
+    const head = group(body, 0, .6, 0)
+    part(head, ball, tint(FUR), [0, 0, 0], [.27, .225, .23])
+    part(head, ball, tint('#fbf8ff'), [0, -.075, .15], [.13, .085, .1])
+    part(head, ball, tint(DARK_FUR), [0, -.035, .25], [.038, .028, .03])
+    for (const side of [-1, 1]) {
+      part(head, ball, tint(DARK_FUR), [side * .115, .035, .14], [.125, .082, .1], [0, 0, side * -.3])
+      part(head, ball, tint(FUR), [side * .18, .19, -.02], [.085, .1, .05], [0, 0, side * -.4])
+      part(head, ball, tint('#ffb3c4'), [side * .18, .19, .02], [.05, .065, .03], [0, 0, side * -.4])
     }
-    if (pan) {
-      ctx.save()
-      ctx.translate(flip ? -.26 : .26, -.12 - hop)
-      ctx.scale(flip ? -.8 : .8, .8)
-      this.pan(ctx, time, -1.1)
-      ctx.restore()
+    const pupils = Art.eyes(head, .04, .215, .1, .055)
+
+    // Happy eyes and a sad tear, shown when the mood asks.
+    const smile = group(head)
+    for (const side of [-1, 1]) {
+      part(smile, ball, tint(DARK_FUR), [side * .1, .04, .218], [.075, .075, .05])
+      part(smile, ring(.045, .014, Math.PI), '#ffffff', [side * .1, .025, .27])
     }
+    const tear = part(head, ball, '#7df3ff', [.17, -.03, .2], [.025, .04, .025])
+
+    const tail = []
+    for (let i = 0, parent = body; i < 6; i++) {
+      const link = group(parent, 0, i ? .085 : .17, i ? -.035 : -.15)
+      part(link, ball, tint(i % 2 ? DARK_FUR : FUR), [0, 0, 0], .1 - Math.abs(i - 2) * .009)
+      tail.push(link)
+      parent = link
+    }
+
+    // What is being carried.
+    const loot = group(root, 0, 1.06, 0)
+    const pan = Art.pan(group(body, .27, .28, .1))
+    pan.rotation.set(-.5, 0, -.5)
+    pan.scale.setScalar(.8)
+    loot.visible = pan.visible = false
+
+    // `pace` is 0 standing to 1 at full speed; `stride` counts steps; `mood` is sneak, smug or sad.
+    function move({ time, pace = 0, stride = 0, mood = 'sneak', lean = 0 }) {
+      const swing = Math.sin(stride * Math.PI * 2) * pace
+      legs[0].rotation.x = swing * .9
+      legs[1].rotation.x = -swing * .9
+      // Arms stretch forward to tiptoe, and go up to cheer.
+      arms.forEach((arm, i) => {
+        const side = i ? 1 : -1
+        const cheer = mood === 'smug' ? 1 : 0
+        arm.rotation.x = -pace * 1.1 + side * swing * .5 - cheer * 2.6
+        arm.rotation.z = side * cheer * .5
+      })
+      body.rotation.x = pace * .18 + lean
+      body.position.y = Math.sin(time * 2.4) * .006
+      head.rotation.x = mood === 'sad' ? .3 : -pace * .12
+      head.rotation.z = Math.sin(time * 1.3) * .04
+      head.rotation.y = pace ? 0 : Math.sin(time * .9) * Math.max(0, Math.sin(time * .37)) * .5
+      const glance = Math.sin(time * .9) * .02
+      pupils.forEach((pupil, i) => { pupil.position.x = (i ? .1 : -.1) + glance * (1 - pace) })
+      const wink = mood !== 'smug' && time % 3.4 < .12
+      for (const pupil of pupils) pupil.visible = !wink
+      smile.visible = mood === 'smug' || wink
+      tear.visible = mood === 'sad'
+      tear.position.y = -.02 - (time * .5 % 1) * .14
+      tail.forEach((link, i) => {
+        link.rotation.z = Math.sin(time * 3.2 - i * .7) * (.09 + pace * .1)
+        link.rotation.x = i ? .16 - pace * .1 : -.5 - pace * .5
+      })
+    }
+    move({ time: 0 })
+    return { root, body, loot, pan, move }
   },
 
-  ghost(ctx, { loot = false, time = 0, alpha = 1, flip = false }) {
-    ctx.save()
-    ctx.globalAlpha *= alpha
-    if (flip) ctx.scale(-1, 1)
-    ctx.translate(0, Math.sin(time * 6) * .03)
-    const body = loot ? '#ffe69a' : '#b8ffe3'
-    this.shape(ctx, body, () => {
-      ctx.moveTo(-.2, -.04)
-      ctx.lineTo(-.22, -.42)
-      ctx.lineTo(-.2, -.66)
-      ctx.lineTo(-.08, -.58)
-      ctx.lineTo(.08, -.58)
-      ctx.lineTo(.2, -.66)
-      ctx.lineTo(.22, -.42)
-      ctx.lineTo(.2, -.04)
-      ctx.quadraticCurveTo(.13, -.14, .07, -.03)
-      ctx.quadraticCurveTo(0, -.14, -.07, -.03)
-      ctx.quadraticCurveTo(-.13, -.14, -.2, -.04)
-    }, .05, body)
-    this.box(ctx, '#205c56', -.2, -.48, .4, .13, .065)
-    this.oval(ctx, '#fff', -.08, -.415, .035)
-    this.oval(ctx, '#fff', .1, -.415, .035)
-    ctx.restore()
+  guard(variant = 0) {
+    const [skin, hair] = [['#f2b98c', '#6b3b1f'], ['#8d5636', '#22160f'], ['#ffd9b5', '#d9822b']][variant % 3]
+    const root = group()
+    const body = group(root)
+    part(body, pill(.18, .12), '#2f6df0', [0, .32, 0], [1.08, 1, .88])
+    part(body, drum(.198, .198, .05), INK, [0, .22, 0], [1, 1, .84])
+    part(body, box(.07, .05, .03, .01), '#ffd23f', [0, .22, .17])
+    part(body, ball, '#ffd23f', [-.09, .4, .145], [.035, .035, .015])
+
+    const legs = [-1, 1].map(side => {
+      const leg = group(body, side * .085, .17, 0)
+      part(leg, pill(.06, .06), '#1d3f9e', [0, -.05, 0])
+      part(leg, ball, INK, [0, -.135, .03], [.07, .04, .1])
+      return leg
+    })
+
+    const head = group(body, 0, .66, 0)
+    part(head, ball, skin, [0, 0, 0], [.2, .19, .185])
+    part(head, ball, hair, [0, .015, -.03], [.205, .18, .18])
+    part(head, ball, skin, [0, -.02, .19], .035)
+    for (const side of [-1, 1]) part(head, ball, hair, [side * .055, -.07, .175], [.075, .032, .035], [0, 0, side * -.25])
+    const pupils = Art.eyes(head, .04, .165, .075, .042)
+    part(head, drum(.2, .205, .07), '#1d3f9e', [0, .13, 0])
+    part(head, drum(.235, .19, .07), '#2450c4', [0, .19, 0])
+    part(head, box(.3, .025, .14, .012), INK, [0, .1, .19], 1, [.18, 0, 0])
+    part(head, ball, '#ffd23f', [0, .16, .205], [.04, .045, .02])
+
+    const arms = [-1, 1].map(side => {
+      const arm = group(body, side * .2, .43, 0)
+      part(arm, pill(.05, .13), '#2f6df0', [side * .02, -.09, 0])
+      part(arm, ball, skin, [side * .02, -.2, 0], .055)
+      return arm
+    })
+    const torch = group(arms[1], .02, -.22, .02)
+    part(torch, drum(.035, .03, .16, 16), '#4b4668', [0, -.03, 0])
+    part(torch, drum(.06, .04, .06, 16), '#4b4668', [0, -.12, 0])
+    part(torch, drum(.052, .052, .01, 16), glow('#fff3b8', { opacity: 1 }), [0, -.153, 0])
+
+    const mark = Art.shoutMark()
+    mark.position.y = 1.18
+    root.add(mark)
+
+    function move({ time, stride = 0, pace = 0, shocked = false }) {
+      const swing = Math.sin(stride * Math.PI * 2) * pace
+      legs[0].rotation.x = swing * .8
+      legs[1].rotation.x = -swing * .8
+      body.position.y = Math.abs(Math.sin(stride * Math.PI)) * .04 * pace + Math.sin(time * 2 + variant) * .004
+      body.rotation.z = Math.sin(stride * Math.PI * 2) * .05 * pace
+      arms[0].rotation.x = shocked ? -2.8 : -swing * .7
+      arms[1].rotation.x = shocked ? -1.6 : -1.35
+      head.rotation.y = shocked ? 0 : Math.sin(time * 1.1 + variant * 2) * .22
+      for (const pupil of pupils) pupil.scale.setScalar(shocked ? .012 : .022)
+      mark.visible = shocked
+      mark.scale.setScalar(1 + Math.sin(time * 14) * .12)
+    }
+    move({ time: 0 })
+    return { root, body, arms, move }
   },
 
-  // Little framed pictures for the walls.
-  painting(ctx, index) {
-    this.box(ctx, '#ffd23f', -.2, -.13, .4, .26, .02, .025)
-    const [x, y, w, h] = [-.16, -.09, .32, .18]
-    if (index % 4 === 0) {
-      this.box(ctx, '#7a8f4a', x, y, w, h)
-      this.oval(ctx, '#f2d1a0', 0, .01, .05, .06)
-      this.shape(ctx, '#2a1a12', () => ctx.arc(0, -.02, .065, Math.PI, 0))
-    } else if (index % 4 === 1) {
-      this.box(ctx, '#f4f0ff', x, y, w, h)
-      this.box(ctx, '#ff5470', x, y, .13, .1)
-      this.box(ctx, '#2f6df0', .06, .02, .1, .07)
-      this.box(ctx, '#ffd23f', .06, y, .1, .06)
-      this.box(ctx, INK, -.03, y, .02, h)
-      this.box(ctx, INK, x, .01, w, .02)
-    } else if (index % 4 === 2) {
-      this.box(ctx, '#2b3f8f', x, y, w, h)
-      this.oval(ctx, '#ffe27a', .07, -.035, .035)
-      this.oval(ctx, '#9fc4ff', -.06, .0, .05, .02)
-      this.box(ctx, '#16224f', x, .05, w, .04)
-    } else {
-      this.box(ctx, '#ffb86b', x, y, w, h)
-      this.box(ctx, '#f4f0ff', -.05, -.03, .1, .1, .01)
-      this.box(ctx, '#d94a3a', -.05, .0, .1, .04)
-    }
+  // The big "!" above a guard who has seen you.
+  shoutMark() {
+    const mark = group()
+    part(mark, drum(.075, .04, .26, 16), '#ff3d5e', [0, .12, 0])
+    part(mark, ball, '#ff3d5e', [0, -.08, 0], .055)
+    return mark
   },
+
+  camera() {
+    const root = group()
+    part(root, drum(.2, .24, .05), '#3b3560', [0, .025, 0])
+    part(root, drum(.035, .045, .5, 16), '#3b3560', [0, .27, 0])
+    const head = group(root, 0, .58, 0)
+    part(head, box(.28, .22, .38, .07), '#f4f0ff')
+    part(head, drum(.1, .11, .1), INK, [0, 0, .22], 1, [Math.PI / 2, 0, 0])
+    part(head, ball, '#ff5470', [0, 0, .265], [.065, .065, .03])
+    const light = part(head, ball, glow('#ff5470'), [.08, .13, .08], .03)
+    function move({ time, awake }) {
+      head.rotation.x = awake ? .16 : .7
+      light.material.opacity = awake && Math.sin(time * 5) > 0 ? 1 : .25
+    }
+    return { root, move }
+  },
+
+  diamond(color) {
+    const root = group()
+    const gem = new THREE.MeshStandardMaterial({
+      color, emissive: color, emissiveIntensity: .22, roughness: .1, metalness: .25, flatShading: true,
+    })
+    const pale = glow('#ffffff', { opacity: .55 })
+    part(root, drum(.15, .25, .1, 6), gem, [0, .08, 0])
+    part(root, drum(.25, .005, .27, 6), gem, [0, -.105, 0])
+    part(root, drum(.15, .15, .01, 6), pale, [0, .135, 0])
+    return root
+  },
+
+  pedestal(parent) {
+    part(parent, box(.62, .1, .62, .03), '#8f2447', [0, .05, 0])
+    part(parent, box(.46, .24, .46, .03), '#b8335a', [0, .2, 0])
+    part(parent, box(.58, .08, .58, .03), '#e0486f', [0, .35, 0])
+  },
+
+  plant(parent) {
+    part(parent, drum(.24, .17, .28), '#c9683c', [0, .14, 0])
+    part(parent, drum(.27, .27, .07), '#e08150', [0, .28, 0])
+    const leaves = group(parent, 0, .3, 0)
+    for (const [x, y, z, size, color] of [
+      [-.17, .16, .02, .19, '#2c8a4b'], [.17, .16, .02, .19, '#2c8a4b'], [0, .2, -.14, .22, '#2c8a4b'],
+      [0, .4, 0, .22, '#37a85c'], [-.1, .2, .13, .16, '#4cc274'], [.12, .24, .12, .15, '#4cc274'],
+    ]) part(leaves, ball, color, [x, y, z], size)
+    const peek = group(leaves, 0, .24, .24)
+    part(peek, box(.36, .14, .08, .04), DARK_FUR)
+    Art.eyes(peek, 0, .035, .085, .05)
+    return { leaves, peek }
+  },
+
+  key(parent) {
+    const gold = paint('#ffd23f', { metalness: .35, roughness: .3 })
+    part(parent, ring(.085, .032), gold, [0, .12, 0])
+    part(parent, box(.055, .26, .055, .02), gold, [0, -.08, 0])
+    part(parent, box(.1, .045, .05, .015), gold, [.05, -.18, 0])
+    part(parent, box(.08, .045, .05, .015), gold, [.045, -.1, 0])
+    return parent
+  },
+
+  pan(parent) {
+    part(parent, drum(.2, .16, .07), '#4b4668', [0, .2, 0], 1, [Math.PI / 2, 0, 0])
+    part(parent, drum(.165, .165, .01), '#211b38', [0, .2, .036], 1, [Math.PI / 2, 0, 0])
+    part(parent, pill(.032, .24), '#c9683c', [0, -.12, 0])
+    return parent
+  },
+
+  // The power button. Returns the part that goes down.
+  button(parent) {
+    part(parent, box(.66, .12, .66, .05), '#4b4668', [0, .06, 0])
+    part(parent, ring(.2, .03), '#ffd23f', [0, .125, 0], 1, [Math.PI / 2, 0, 0])
+    return part(parent, drum(.17, .19, .16), new THREE.MeshStandardMaterial({
+      color: '#ff5470', emissive: '#ff5470', emissiveIntensity: .35, roughness: .4,
+    }), [0, .18, 0])
+  },
+
+  // A doorway with a door in it, along x.
+  door(parent) {
+    for (const side of [-1, 1]) part(parent, box(.1, .78, .22, .02), '#a9602c', [side * .46, .39, 0])
+    const leaf = group(parent)
+    part(leaf, box(.82, .7, .12, .03), '#d98141', [0, .36, 0])
+    for (const y of [.53, .2]) part(leaf, box(.6, .22, .14, .03), '#b9652c', [0, y, 0])
+    part(leaf, box(.2, .18, .2, .03), paint('#ffd23f', { metalness: .3, roughness: .35 }), [0, .36, 0])
+    part(leaf, ring(.065, .022, Math.PI), '#f4f0ff', [0, .45, .04])
+    part(leaf, ball, INK, [0, .36, .1], [.025, .035, .01])
+    return leaf
+  },
+
+  // Three beams between two posts, along x. Returns the beams.
+  laser(parent) {
+    for (const side of [-1, 1]) part(parent, box(.08, .62, .16, .02), '#4b4668', [side * .47, .31, 0])
+    const beams = group(parent)
+    for (const y of [.14, .32, .5]) {
+      const beam = part(beams, drum(.016, .016, .94, 8), glow('#ffd9df'), [0, y, 0], 1, [0, 0, Math.PI / 2])
+      const haze = part(beams, drum(.05, .05, .94, 8), glow('#ff3d5e', { blending: THREE.AdditiveBlending, opacity: .5 }), [0, y, 0], 1, [0, 0, Math.PI / 2])
+      beam.castShadow = haze.castShadow = false
+    }
+    return beams
+  },
+
+  // A flat pool of torch light, one tile long: scale z to reach further.
+  pool(color) {
+    const near = .1
+    const far = .44
+    const edge = new Float32Array([-near, 0, 0, near, 0, 0, far, 0, 1, -far, 0, 1])
+    const fade = new Float32Array([...rgba(color, .95), ...rgba(color, .95), ...rgba(color, .3), ...rgba(color, .3)])
+    const shape = new THREE.BufferGeometry()
+    shape.setAttribute('position', new THREE.BufferAttribute(edge, 3))
+    shape.setAttribute('color', new THREE.BufferAttribute(fade, 4))
+    shape.setIndex([0, 2, 1, 0, 3, 2])
+    return new THREE.Mesh(shape, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    }))
+  },
+
+  // Little framed pictures for the walls: a famous smile, a famous grid, a famous night, a can of soup.
+  painting(index) {
+    const look = keepPaint(`painting ${index % 4}`, () => new THREE.MeshStandardMaterial({
+      roughness: .8,
+      map: Stage.picture(96, 60, g => {
+        g.scale(300, 300)
+        g.translate(.16, .1)
+        const fill = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x, y, w, h) }
+        const dot = (color, x, y, rx, ry = rx) => {
+          g.fillStyle = color
+          g.beginPath()
+          g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+          g.fill()
+        }
+        if (index % 4 === 0) {
+          fill('#7a8f4a', -.16, -.1, .32, .2)
+          dot('#2a1a12', 0, -.005, .068, .08)
+          dot('#f2d1a0', 0, .01, .045, .058)
+          dot('#3b2a4a', 0, .11, .1, .05)
+        } else if (index % 4 === 1) {
+          fill('#f4f0ff', -.16, -.1, .32, .2)
+          fill('#ff5470', -.16, -.1, .13, .11)
+          fill('#2f6df0', .06, .02, .1, .08)
+          fill('#ffd23f', .06, -.1, .1, .06)
+          fill(INK, -.03, -.1, .02, .2)
+          fill(INK, -.16, .01, .32, .02)
+        } else if (index % 4 === 2) {
+          fill('#2b3f8f', -.16, -.1, .32, .2)
+          dot('#ffe27a', .08, -.04, .036)
+          dot('#9fc4ff', -.06, 0, .055, .02)
+          fill('#16224f', -.16, .05, .32, .05)
+        } else {
+          fill('#ffb86b', -.16, -.1, .32, .2)
+          fill('#f4f0ff', -.05, -.05, .1, .12)
+          fill('#d94a3a', -.05, -.01, .1, .05)
+        }
+      }),
+    }))
+    const root = group()
+    part(root, box(.46, .32, .04, .015), paint('#ffd23f', { metalness: .3, roughness: .4 }))
+    part(root, keepShape('canvas', () => new THREE.PlaneGeometry(.38, .24)), look, [0, 0, .023])
+    return root
+  },
+}
+
+const looks = new Map()
+function keepPaint(name, make) {
+  if (!looks.has(name)) looks.set(name, make())
+  return looks.get(name)
+}
+const keepShape = keepPaint
+
+function rgba(color, alpha) {
+  const { r, g, b } = new THREE.Color(color)
+  return [r, g, b, alpha]
 }

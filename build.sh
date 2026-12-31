@@ -18,7 +18,7 @@ add() {
 }
 
 mkdir -p dist
-cp web/index.html web/style.css dist/
+cp web/* dist/
 add perfect-thief "${1:-}"
 add me-myself-and-i "${1:-}"
 add connect-4 "${1:-}"

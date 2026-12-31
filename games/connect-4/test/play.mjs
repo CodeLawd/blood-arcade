@@ -185,7 +185,7 @@ async function phone() {
     await pause(400)
     assert.deepEqual(await playedIn(page), [])
     await page.press('#hint')
-    await page.until('document.querySelector(".glow.on")')
+    await page.until('board.hinted !== null')
     await page.shot('small-hint')
     assert.deepEqual(await playedIn(page), [])
 

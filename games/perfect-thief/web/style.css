@@ -1,3 +1,5 @@
+@property --sky { syntax: '<color>'; inherits: true; initial-value: #362b69; }
+
 :root {
   --night: #17122e;
   --dusk: #2a2250;
@@ -17,7 +19,9 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 35%, #362b69, var(--night) 75%);
+  /* Each heist has its own evening sky. */
+  background: radial-gradient(circle at 50% 35%, var(--sky), var(--night) 78%);
+  transition: --sky .8s;
   color: var(--ink);
   -webkit-user-select: none;
   user-select: none;
@@ -60,12 +64,23 @@ h1 {
 }
 
 #levels button {
+  position: relative;
   width: 36px;
   height: 36px;
   border-radius: 12px;
   background: #ffffff14;
   color: var(--soft);
   font-weight: 800;
+}
+
+#levels button::after {
+  content: attr(data-stars);
+  position: absolute;
+  inset: auto 0 -8px;
+  color: var(--gold);
+  font-size: 10px;
+  line-height: 1;
+  text-shadow: 0 1px 2px #000;
 }
 
 #levels .won { background: #7df3ff33; color: #7df3ff; }
@@ -107,8 +122,10 @@ main {
   min-height: 0;
 }
 
+/* The canvas fills the window, so nothing is cut off when the camera moves in. The museum itself
+   stays inside #stage. */
 #board {
-  position: absolute;
+  position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -141,7 +158,7 @@ main {
 
 #panel {
   grid-area: panel;
-  height: 138px;
+  height: 176px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -164,7 +181,7 @@ main {
 
 #steps { color: var(--ink); font-size: 26px; font-variant-numeric: tabular-nums; }
 #bag { display: inline-flex; gap: 4px; margin-left: 6px; }
-#bag canvas { width: 34px; height: 34px; border-radius: 10px; background: #ffffff45; }
+#bag { font-size: 24px; }
 
 .tool {
   flex: 1;
@@ -206,7 +223,64 @@ main {
 
 #panel h2 { margin: 0 0 8px; font-size: 24px; font-weight: 900; }
 #away h2 { margin: 0; }
-#away-text { margin-bottom: 8px !important; color: #e4dcff; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+#rank { margin-bottom: 8px !important; color: var(--gold); font-size: 14px; font-weight: 800; }
+#rank.new { font-size: 18px; animation: land .5s .9s cubic-bezier(.3, 1.8, .5, 1) backwards; }
+
+#stars { display: flex; justify-content: center; gap: 4px; font-size: 40px; line-height: 1; }
+#stars i { color: #ffffff2b; font-style: normal; }
+#stars .on {
+  color: var(--gold);
+  text-shadow: 0 3px 0 var(--gold-dark);
+  animation: land .45s cubic-bezier(.3, 1.8, .5, 1) backwards;
+}
+
+@keyframes land { from { transform: scale(2.6) rotate(-40deg); opacity: 0; } }
+
+/* Words that float over the museum. They follow a point; stage.js moves them. */
+
+.label { position: fixed; top: 0; left: 0; z-index: 2; pointer-events: none; white-space: nowrap; font-weight: 900; }
+.label span { display: block; transition: opacity .2s, transform .2s; animation: pop-in .3s cubic-bezier(.3, 1.9, .5, 1); }
+.going span { opacity: 0; transform: translateY(-14px); }
+.shout {
+  color: #ff3d5e;
+  font-size: clamp(24px, 4.4vmin, 38px);
+  -webkit-text-stroke: 7px #fff;
+  paint-order: stroke fill;
+}
+.shout.good { color: #1fa866; }
+.shout.gold { color: #f08a00; }
+.shout.cool { color: #5a4bd6; }
+.count { font-size: 30px; -webkit-text-stroke: 6px #1b1436; paint-order: stroke fill; }
+.count.late { color: #ff8a9e; }
+.dreams { color: #fff; font-size: 15px; }
+.dreams span { animation: drift 2s ease-in-out infinite; }
+.stars { font-size: 22px; }
+.stars span { animation: wobble .7s linear infinite; }
+
+@keyframes pop-in { from { transform: scale(.2); } }
+@keyframes drift { from { transform: translateY(4px); opacity: 0; } 50% { opacity: 1; } to { transform: translateY(-14px); opacity: 0; } }
+@keyframes wobble { from { transform: rotate(0) translateX(5px); } to { transform: rotate(360deg) translateX(5px); } }
+
+/* The big moments fill the screen, and the words stay readable on a dark edge. */
+
+header, #brief, #panel { position: relative; z-index: 1; }
+
+#stage::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(var(--night) 60px, transparent 190px, transparent 62%, var(--night) 78%);
+  opacity: 0;
+  transition: opacity .35s;
+}
+.caught #stage::after, .away #stage::after { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
+}
+
+#away-text { margin-bottom: 2px !important; color: #e4dcff; font-weight: 600; line-height: 1.25; text-wrap: balance; }
 
 /* A friend's challenge */
 
@@ -221,7 +295,7 @@ dialog {
 }
 
 dialog::backdrop { background: #0a061acc; }
-dialog canvas { width: 180px; height: 150px; }
+dialog canvas { width: 170px; height: 170px; }
 dialog h2 { margin: 0 0 8px; font-size: 25px; line-height: 1.15; text-wrap: balance; }
 dialog p { margin: 0 0 18px; color: #e4dcff; font-weight: 600; }
 
@@ -237,6 +311,9 @@ dialog p { margin: 0 0 18px; color: #e4dcff; font-weight: 600; }
   }
 
   #brief { align-self: end; padding-bottom: 20px; }
+  #stage::after {
+    background: linear-gradient(to right, #17122e99, transparent 20%, transparent 48%, var(--night) 72%);
+  }
   #where { font-size: 18px; }
   #panel { height: auto; align-items: start; }
   h1 { font-size: 24px; }
@@ -251,6 +328,6 @@ dialog p { margin: 0 0 18px; color: #e4dcff; font-weight: 600; }
 
 @media (max-width: 480px) and (max-height: 700px) {
   #brief { min-height: 56px; }
-  #panel { height: 128px; }
+  #panel { height: 166px; }
   #away-text { font-size: 15px; }
 }

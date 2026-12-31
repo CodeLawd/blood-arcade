@@ -68,8 +68,8 @@ You need Blood 0.0.28, and `clang` and `wasm-ld` from LLVM (on a Mac: `brew inst
 Set `BLOOD_CC` and `BLOOD_WASM_LD` if your LLVM is not in Homebrew's usual place. `blood test` runs
 the tests on their own.
 
-The page is plain JavaScript with no dependencies: `engine.js` talks to Blood, `scene.js` and `art.js`
-draw, `words.js` holds the text, `sound.js` makes the sounds and `game.js` ties them together.
+The page is plain JavaScript. `engine.js` talks to Blood, `scene.js` and `art.js` show the room in 3D
+on `../../shared/stage.js` (which uses three.js), `words.js` holds the text, `sound.js` makes the sounds and `game.js` ties them together.
 
 To add a room, draw it in `rooms.blood`, add its numbers to `CREW` and `FEWEST`, raise `ROOMS`, and
 give it a title and lines in `web/words.js`. The tests say whether your number of selves is right.

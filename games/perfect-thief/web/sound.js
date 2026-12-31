@@ -37,6 +37,11 @@ const Sound = {
     if (alarmed && count % 2) this.note(880, 0, .05, 'square', undefined, .015)
   },
 
+  // The museum pops up out of the ground.
+  rise() { for (let i = 0; i < 7; i++) this.note(196 * 1.19 ** i, i * .07, .12, 'triangle', 220 * 1.19 ** i, .05) },
+  phew() { this.note(700, 0, .16, 'sine', 1100, .06); this.note(1100, .1, .2, 'sine', 600, .05) },
+  star(i) { this.note([784, 988, 1319][i], .4 + i * .22, .35, 'triangle', undefined, .16) },
+
   rustle() { for (let i = 0; i < 3; i++) this.note(2400 - i * 500, i * .03, .04, 'sawtooth', 900, .02) },
   item() { for (const [i, pitch] of [784, 1175].entries()) this.note(pitch, i * .08, .2) },
   loot() { for (const [i, pitch] of [659, 988, 1319, 1760].entries()) this.note(pitch, i * .07, .35) },

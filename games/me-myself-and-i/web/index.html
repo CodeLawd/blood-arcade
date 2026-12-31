@@ -25,7 +25,7 @@
     <p id="line" aria-live="polite"></p>
     <div id="crew" aria-label="Your crew"></div>
   </div>
-  <canvas id="board" aria-label="The room"></canvas>
+  <div id="stage"><canvas id="board" aria-label="The room"></canvas></div>
 </main>
 
 <footer>
@@ -46,6 +46,7 @@
   </section>
 
   <section id="card" hidden>
+    <p id="stars" role="img" hidden></p>
     <h2 id="card-title"></h2>
     <p id="card-text"></p>
     <div id="card-buttons">
@@ -56,6 +57,8 @@
   </section>
 </footer>
 
+<script src="../../../shared/three.min.js"></script>
+<script src="../../../shared/stage.js"></script>
 <script src="../dist/wasm.js"></script>
 <script src="engine.js"></script>
 <script src="words.js"></script>

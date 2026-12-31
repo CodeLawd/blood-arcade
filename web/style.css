@@ -6,6 +6,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -50,11 +51,12 @@ main {
   transition: transform .22s cubic-bezier(.3, 1.6, .5, 1);
 }
 
-.thief { --body: #3b2f7a; --text: #fff6e0; --button: #ffd23f; }
-.selves { --body: #f08a24; --text: #2b1405; --button: #fffaf0; }
-.robot { --body: #17644f; --text: #f3f6df; --button: #ff5640; }
+.thief { --body: #3b2f7a; --text: #fff6e0; --button: #ffd23f; --shine: #ffd23f; }
+.selves { --body: #f08a24; --text: #2b1405; --button: #fffaf0; --shine: #2b1405; }
+.robot { --body: #17644f; --text: #f3f6df; --button: #ff5640; --shine: #cfeeb4; }
 
-.cabinet:hover { transform: translateY(-10px); }
+main { perspective: 1400px; }
+.cabinet:hover { transform: translateY(-12px) rotateX(4deg) scale(1.02); }
 .cabinet:active { transform: translateY(2px); }
 
 :focus-visible { outline: 4px solid var(--cream); outline-offset: 5px; }
@@ -66,9 +68,14 @@ h2 { font-size: clamp(20px, 2.3vw, 28px); line-height: 1.15; font-weight: 900; w
   display: block;
   width: 100%;
   aspect-ratio: 5 / 4;
+  height: auto;
+  object-fit: cover;
+  background: var(--ink);
   border: 5px solid var(--ink);
   border-radius: 16px;
 }
+
+.cabinet .progress { min-height: 0; margin-top: -8px; color: var(--shine); font-size: 15px; }
 
 /* Joystick and start button */
 
@@ -76,7 +83,7 @@ h2 { font-size: clamp(20px, 2.3vw, 28px); line-height: 1.15; font-weight: 900; w
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 -16px;
+  margin: auto -16px 0;
   padding: 16px 24px 22px;
   border-top: 4px solid var(--ink);
   background: #0003;
@@ -101,32 +108,8 @@ h2 { font-size: clamp(20px, 2.3vw, 28px); line-height: 1.15; font-weight: 900; w
 footer { font-size: 15px; text-align: center; }
 footer a { color: inherit; }
 
-/* What plays on the screens */
-
-.screen * { transform-box: view-box; }
-.beam { transform-origin: 100px -20px; animation: sweep 5s ease-in-out infinite alternate; }
-.raccoon { animation: sneak 5s ease-in-out infinite alternate; }
-.look { animation: look 3s steps(1) infinite; }
-.walker { animation: walk 6s linear infinite; }
-.first { --lag: 58px; }
-.second { --lag: 0px; }
-.third { --lag: -58px; }
-.disc { animation: drop 3.2s cubic-bezier(.5, 0, .9, .5) infinite; }
-.head { animation: slide 3.2s ease-in-out infinite; }
-
-@keyframes sweep { from { transform: rotate(28deg); } to { transform: rotate(-24deg); } }
-@keyframes sneak { from { transform: translateX(-8px); } to { transform: translateX(14px); } }
-@keyframes look { 0%, 100% { transform: none; } 55% { transform: translateX(-5px); } }
-@keyframes walk {
-  from { transform: translate(calc(var(--lag) - 60px), 108px); }
-  to { transform: translate(calc(var(--lag) + 260px), 108px); }
-}
-@keyframes drop { 0% { transform: translateY(-130px); } 22%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
-@keyframes slide { 0%, 30%, 100% { transform: none; } 45%, 85% { transform: translateX(30px); } }
-
 @media (prefers-reduced-motion: reduce) {
-  .screen *, .cabinet { animation: none; transition: none; }
-  .walker { transform: translate(calc(var(--lag) + 100px), 108px); }
+  .cabinet { transition: none; }
 }
 
 /* Phones: each cabinet lies on its side, so all three fit on one screen */
@@ -135,7 +118,7 @@ footer a { color: inherit; }
   main { grid-template-columns: minmax(0, 1fr); max-width: 460px; }
   .cabinet {
     display: grid;
-    grid-template: "screen title" auto "screen text" 1fr "screen button" auto / 44% 1fr;
+    grid-template: "screen title" auto "screen text" auto "screen progress" 1fr "screen button" auto / 44% 1fr;
     gap: 4px 14px;
     padding: 12px;
     border-radius: 22px;
@@ -144,6 +127,7 @@ footer a { color: inherit; }
   .screen { grid-area: screen; align-self: center; }
   h2 { font-size: 19px; }
   .cabinet p { min-height: 0; display: block; font-size: 15px; }
+  .cabinet .progress { grid-area: progress; margin: 0; font-size: 13px; }
   .panel { margin: 0; padding: 0 0 4px; border: 0; background: none; }
   .stick { display: none; }
   .play { padding: 5px 20px; }

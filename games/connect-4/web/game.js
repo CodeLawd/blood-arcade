@@ -51,7 +51,13 @@ const game = {
   watching: false,
   /** Goes up whenever the game is changed from outside; older animations then stop. */
   epoch: 0,
+  /** Undo at the end must not let one game count twice. */
+  counted: false,
 }
+
+/** Wins by level, kept between visits: { you, robot, streak }. */
+const records = store.read('records') ?? {}
+const recordOf = level => (records[level] ??= { you: 0, robot: 0, streak: 0 })
 
 const now = () => game.codes.at(-1)
 const ownerOf = index => ((index % 2 === 0) === game.youStart ? 'you' : 'robot')
@@ -108,10 +114,17 @@ function stopThinking() {
 }
 
 /** The real numbers from the search. Some moves need none: a win in one, or anything on Easy. */
-function showNumbers({ nodes, depth }) {
+function showNumbers({ nodes, depth, score }) {
+  if (nodes) showLead(score)
   $('readout').textContent = nodes
-    ? `${nodes.toLocaleString('en')} positions · ${depth} discs ahead`
+    ? `${nodes.toLocaleString('en', innerWidth < 480 ? { notation: 'compact' } : {})} positions · ${depth} discs ahead`
     : 'Did not even think'
+}
+
+/** Your share of the tug of war. A proven win pulls it all the way. */
+function showLead(score) {
+  const share = rules.lastDisc(score) ? (score > 0 ? 0.03 : 0.97) : 1 / (1 + Math.exp(score / 9))
+  $('lead').style.setProperty('--share', share)
 }
 
 // Playing
@@ -127,6 +140,7 @@ async function place(col) {
   board.hold(null)
   board.point(null)
   refresh()
+  if (owner === 'robot') robot.nod()
   await board.drop(col, row, owner)
   return epoch === game.epoch
 }
@@ -216,19 +230,46 @@ function finish() {
   const youWon = outcome === (game.youStart ? 'first' : 'second')
   game.turn = 'over'
   board.finish(rules.line(now()), outcome === 'draw' ? null : youWon ? 'crying' : 'laughing')
+  $('lead').style.setProperty('--share', outcome === 'draw' ? 0.5 : youWon ? 1 : 0)
+  const streak = replay ? 0 : keepScore(outcome, youWon)
   if (outcome === 'draw') {
     robot.say(replay ? 'replayDraw' : 'draw', 'think', { loud: true })
     sound.shrug()
   } else if (youWon) {
-    robot.say(replay ? 'replayYouWon' : 'youWon', 'dead', { value: count, loud: true })
+    if (streak > 1) robot.say('streak', 'dead', { value: streak, loud: true })
+    else robot.say(replay ? 'replayYouWon' : 'youWon', 'dead', { value: count, loud: true })
     sound.fanfare()
     board.celebrate()
   } else {
-    robot.say(replay ? 'replayRobotWon' : 'robotWon', 'laugh', { value: count, loud: true })
+    if (streak < -1) robot.say('ended', 'laugh', { value: -streak, loud: true })
+    else robot.say(replay ? 'replayRobotWon' : 'robotWon', 'laugh', { value: count, loud: true })
+    board.stage.shake(0.12)
     sound.laugh()
   }
   robot.lookAhead()
   refresh()
+}
+
+/**
+ * Counts a finished game once. Returns your streak after a win, or minus the streak a loss ended.
+ * A win with undo or hints still counts, but makes no streak.
+ */
+function keepScore(outcome, youWon) {
+  game.won = youWon
+  if (game.counted || outcome === 'draw') return 0
+  game.counted = true
+  const record = recordOf(game.level)
+  const before = record.streak
+  record[youWon ? 'you' : 'robot'] += 1
+  if (!youWon) record.streak = 0
+  else if (!game.undos && !game.hints) record.streak += 1
+  store.write('records', records)
+  store.tellLobby(`${Object.values(records).filter(({ you }) => you).length} of 3 robots beaten`)
+  const tally = $(youWon ? 'your-wins' : 'its-wins')
+  tally.classList.remove('bump')
+  void tally.offsetWidth // Restarts the animation.
+  tally.classList.add('bump')
+  return youWon ? record.streak : -before
 }
 
 // Buttons
@@ -245,7 +286,10 @@ async function newGame() {
     undos: 0,
     hints: 0,
     saidDraw: false,
+    counted: false,
+    won: false,
   })
+  $('lead').style.setProperty('--share', 0.5)
   clearLink()
   board.hold(null)
   robot.feel('smug')
@@ -274,9 +318,8 @@ function undo() {
   if (yours < 0 || game.turn === 'replay') return
   game.epoch += 1
   stopThinking()
-  board.element.classList.remove('over', 'laughing', 'crying')
-  board.discs.forEach(disc => disc.classList.remove('winner'))
-  board.point(null)
+  board.settle()
+  game.won = false
   while (game.played.length > yours) {
     game.played.pop()
     game.codes.pop()
@@ -398,6 +441,13 @@ async function replay(played = [...game.played]) {
 /** Makes the buttons match the state of the game. */
 function refresh() {
   const over = game.turn === 'over'
+  const record = recordOf(game.level)
+  document.body.dataset.level = game.level
+  $('your-wins').textContent = record.you
+  $('its-wins').textContent = record.robot
+  const next = LEVEL_NAMES[game.level + 1]
+  $('harder').hidden = !(over && game.won && next)
+  $('harder').textContent = `Try ${next}`
   const undoable = game.played.some((_, index) => ownerOf(index) === 'you')
   $('undo').hidden = game.turn === 'replay' || game.watching
   $('undo').disabled = !undoable
@@ -425,6 +475,11 @@ $('share').onclick = share
 $('replay').onclick = () => replay()
 $('again').onclick = () => {
   game.watching = false
+  newGame()
+}
+$('harder').onclick = () => {
+  game.level += 1
+  saveSettings()
   newGame()
 }
 $('mute').onclick = () => {
@@ -507,5 +562,17 @@ function begin() {
 }
 
 addEventListener('hashchange', begin)
+let before = 0
+function frame(at) {
+  const seconds = Math.min((at - before) / 1000, 0.1)
+  before = at
+  robot.draw(seconds)
+  board.draw(seconds)
+  requestAnimationFrame(frame)
+}
+
+board.start()
+robot.start()
+requestAnimationFrame(frame)
 startBrain()
 load().then(begin)

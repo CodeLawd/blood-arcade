@@ -35,6 +35,9 @@ counting open lines. Smirk announces a win, a loss or a draw only from a proof.
 - Medium looks 4 discs ahead and picks at random between moves that are about as good.
 - Hard looks deeper and deeper for up to 2.5 seconds a move.
 
+**The red and mint bar** under the board shows who is ahead. It is the score from that same search, and
+it goes all the way to one side only when a win is proven.
+
 **The search never freezes the page.** It runs in a Web Worker made from a Blob, which also works from
 `file://`. The module has no clock, so the worker asks for 300,000 positions at a time and stops when
 time is up. The table keeps what was learnt between slices.

@@ -10,7 +10,7 @@ const SHOTS = new URL('shots/', import.meta.url)
 
 export async function openPage({ width, height, touch = false, hash = '' }) {
   const profile = await mkdtemp(join(tmpdir(), 'smirk-'))
-  const flags = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+  const flags = ['--headless=new', '--use-angle=metal', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-first-run', '--mute-audio', '--autoplay-policy=no-user-gesture-required', 'about:blank']
   const chrome = spawn(CHROME, flags, { stdio: ['ignore', 'ignore', 'pipe'] })
   const address = await new Promise((resolve, reject) => {

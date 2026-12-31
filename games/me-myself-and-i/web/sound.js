@@ -33,6 +33,8 @@ const sound = (() => {
     wake,
     setOn(value) { on = value },
     step: () => note('triangle', 210, 150, 0.06, 0.12),
+    arrive: () => note('sine', 260, 780, 0.18, 0.1),
+    star: (i) => note('triangle', [784, 988, 1319][i], [784, 988, 1319][i], 0.35, 0.16, 0.4 + i * 0.22),
     wait: () => note('sine', 500, 480, 0.04, 0.05),
     hurry: () => note('square', 880, 860, 0.05, 0.05),
     bump: () => note('square', 120, 60, 0.12, 0.12),
@@ -51,8 +53,8 @@ const sound = (() => {
       note('square', 90, 50, 0.4, 0.1)
     },
     rewind() {
-      note('sawtooth', 180, 1500, 0.6, 0.06)
-      note('sine', 300, 1900, 0.6, 0.1)
+      note('sawtooth', 180, 1500, 0.8, 0.06)
+      note('sine', 300, 1900, 0.8, 0.1)
     },
     win: () => tune([523, 659, 784, 1047, 784, 1047], 0.1, 'triangle', 0.18),
     lose: () => tune([392, 370, 349, 262], 0.2, 'sawtooth', 0.08),

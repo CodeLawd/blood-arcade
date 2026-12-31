@@ -14,98 +14,30 @@
 <main>
   <a class="cabinet thief" href="perfect-thief/index.html">
     <h2>Perfect Thief</h2>
-    <svg class="screen" viewBox="0 0 200 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <rect width="200" height="160" fill="#51468a"/>
-      <path d="M0 0h200v46H0z" fill="#3aa39a"/>
-      <path d="M0 38h200v12H0z" fill="#1d6a6c"/>
-      <path class="beam" d="M100 -20 40 190h120z" fill="#ffe98a" opacity=".32"/>
-      <g class="diamond" stroke="#17122e" stroke-width="3" stroke-linejoin="round">
-        <path d="M122 72h34v14h-34z" fill="#d63a5f"/>
-        <path d="m139 68-19-20 8-11h22l8 11z" fill="#7df3ff"/>
-        <path d="M120 48h38M131 48l8 20 8-20" fill="none"/>
-      </g>
-      <g class="raccoon" stroke="#17122e" stroke-width="3" stroke-linejoin="round">
-        <path d="M46 132q-26 4-24-22" fill="none" stroke-width="17" stroke-linecap="round"/>
-        <path d="M46 132q-26 4-24-22" fill="none" stroke="#8d87a3" stroke-width="11" stroke-dasharray="9 7"/>
-        <rect x="44" y="104" width="40" height="38" rx="14" fill="#fff6e0"/>
-        <path d="M45 116h38M45 128h38" stroke-width="6"/>
-        <circle cx="42" cy="66" r="10" fill="#8d87a3"/>
-        <circle cx="86" cy="66" r="10" fill="#8d87a3"/>
-        <ellipse cx="64" cy="86" rx="33" ry="26" fill="#b9b4c9"/>
-        <path d="M34 82q30-18 60 0-4 18-22 10-8-5-16 0-18 8-22-10z" fill="#17122e"/>
-        <circle cx="52" cy="83" r="7" fill="#fff"/>
-        <circle cx="77" cy="83" r="7" fill="#fff"/>
-        <g class="look" fill="#17122e" stroke="none"><circle cx="54" cy="83" r="3.5"/><circle cx="79" cy="83" r="3.5"/></g>
-        <path d="M58 100q6 6 13 0" fill="none" stroke-linecap="round"/>
-        <circle cx="64" cy="95" r="3.5" fill="#17122e" stroke="none"/>
-      </g>
-    </svg>
+    <video class="screen" src="perfect-thief.mp4" poster="perfect-thief.jpg" width="480" height="384" muted loop playsinline aria-hidden="true"></video>
     <p>Steal the diamond. Don't get caught.</p>
+    <p class="progress" data-game="perfect-thief" hidden></p>
     <span class="panel" aria-hidden="true"><i class="stick"></i><b class="play">Play</b></span>
   </a>
 
   <a class="cabinet selves" href="me-myself-and-i/index.html">
     <h2>Me, Myself and I</h2>
-    <svg class="screen" viewBox="0 0 200 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <g id="burglar">
-          <ellipse cx="0" cy="33" rx="20" ry="5" fill="#0003"/>
-          <path d="M-13 32h9M4 32h9" stroke="#1f1730" stroke-width="8" stroke-linecap="round"/>
-          <path d="M-20-8q0-18 20-18T20-8v20q0 18-20 18t-20-18z" fill="#fffaf0"/>
-          <path d="M-20 8h40M-19 19h38" stroke="#1f1730" stroke-width="6"/>
-          <path d="M-20-10h40V2h-40z" fill="#1f1730"/>
-          <circle cx="-7" cy="-4" r="5" fill="#fff"/><circle cx="8" cy="-4" r="5" fill="#fff"/>
-          <circle cx="-5" cy="-4" r="2.2" fill="#1f1730"/><circle cx="10" cy="-4" r="2.2" fill="#1f1730"/>
-          <path d="M-21-13q2-21 21-21t21 21z" fill="#ff9c1f"/>
-          <path d="M-21-13h42" stroke="#d87b0c" stroke-width="6" stroke-linecap="round"/>
-          <circle cy="-36" r="5" fill="#fffaf0"/>
-        </g>
-      </defs>
-      <rect width="200" height="160" fill="#f3dfb8"/>
-      <path d="M50 44h50v58H50zM100 102h50v58h-50zM0 102h50v58H0zM150 44h50v58h-50z" fill="#ead2a0"/>
-      <path d="M0 0h200v44H0z" fill="#5a4585"/>
-      <path d="M0 38h200v8H0z" fill="#3f2f63"/>
-      <use class="walker third" href="#burglar" opacity=".35"/>
-      <use class="walker second" href="#burglar" opacity=".6"/>
-      <g class="walker first">
-        <use href="#burglar"/>
-        <g class="duck" transform="translate(0 -52)">
-          <path d="M-15-2q5 4 11 0-2-13 8-13t10 12q0 14-15 14-13 0-14-13z" fill="#ffc928"/>
-          <path d="m13-7 9 3-9 3z" fill="#ff7a2f"/><circle cx="8" cy="-8" r="1.8" fill="#1f1730"/>
-        </g>
-      </g>
-    </svg>
+    <video class="screen" src="me-myself-and-i.mp4" poster="me-myself-and-i.jpg" width="480" height="384" muted loop playsinline aria-hidden="true"></video>
     <p>Rob a vault with your past selves.</p>
+    <p class="progress" data-game="me-myself-and-i" hidden></p>
     <span class="panel" aria-hidden="true"><i class="stick"></i><b class="play">Play</b></span>
   </a>
 
   <a class="cabinet robot" href="connect-4/index.html">
     <h2>Connect 4</h2>
-    <svg class="screen" viewBox="0 0 200 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <rect width="200" height="160" fill="#f7c23c"/>
-      <circle class="disc" cx="148" cy="109" r="11.5" fill="#ff5640"/>
-      <path fill="#17644f" fill-rule="evenodd" d="M28 86h144a8 8 0 0 1 8 8v66H20V94a8 8 0 0 1 8-8Z
-        M52 97.5a11.5 11.5 0 1 0 .01 0Z M84 97.5a11.5 11.5 0 1 0 .01 0Z M116 97.5a11.5 11.5 0 1 0 .01 0Z M148 97.5a11.5 11.5 0 1 0 .01 0Z
-        M52 126.5a11.5 11.5 0 1 0 .01 0Z M84 126.5a11.5 11.5 0 1 0 .01 0Z M116 126.5a11.5 11.5 0 1 0 .01 0Z M148 126.5a11.5 11.5 0 1 0 .01 0Z"/>
-      <circle cx="52" cy="138" r="11.5" fill="#ff5640"/><circle cx="84" cy="138" r="11.5" fill="#cfeeb4"/>
-      <circle cx="116" cy="138" r="11.5" fill="#cfeeb4"/><circle cx="148" cy="138" r="11.5" fill="#ff5640"/>
-      <circle cx="84" cy="109" r="11.5" fill="#ff5640"/><circle cx="52" cy="109" r="11.5" fill="#cfeeb4"/>
-      <circle cx="116" cy="109" r="11.5" fill="#0a3429"/>
-      <g class="head">
-        <path d="M80 28V16" stroke="#12382f" stroke-width="4"/><circle cx="80" cy="14" r="5" fill="#ff5640"/>
-        <rect x="35" y="44" width="12" height="22" rx="5" fill="#12382f"/><rect x="113" y="44" width="12" height="22" rx="5" fill="#12382f"/>
-        <rect x="42" y="26" width="76" height="58" rx="18" fill="#1f7a61"/>
-        <circle cx="66" cy="49" r="12" fill="#f3f6df"/><circle cx="95" cy="49" r="12" fill="#f3f6df"/>
-        <g class="look" fill="#12382f"><circle cx="69" cy="50" r="5"/><circle cx="98" cy="50" r="5"/></g>
-        <path d="M52 34h28v12l-28 3zM82 34h28v8l-28-2z" fill="#1f7a61"/>
-        <path d="M66 70q17 7 29-7" fill="none" stroke="#f3f6df" stroke-width="4.5" stroke-linecap="round"/>
-      </g>
-    </svg>
+    <video class="screen" src="connect-4.mp4" poster="connect-4.jpg" width="480" height="384" muted loop playsinline aria-hidden="true"></video>
     <p>Beat a very smug robot.</p>
+    <p class="progress" data-game="connect-4" hidden></p>
     <span class="panel" aria-hidden="true"><i class="stick"></i><b class="play">Play</b></span>
   </a>
 </main>
 
 <footer>The rules and brains behind these games are written in <a href="https://github.com/anomalyco/blood">Blood</a>.</footer>
+<script src="lobby.js"></script>
 </body>
 </html>

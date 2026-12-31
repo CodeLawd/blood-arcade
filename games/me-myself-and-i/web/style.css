@@ -31,7 +31,7 @@ body {
   grid-template: auto 1fr auto / minmax(0, 1fr);
   height: 100dvh;
   padding: max(10px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
-  background: var(--night);
+  background: radial-gradient(circle at 50% 50%, #59418c, var(--night) 72%);
   color: var(--paper);
   font-family: var(--font);
   user-select: none;
@@ -209,11 +209,145 @@ main {
   color: #a99bc7;
 }
 
-#board {
+#stage {
   flex: 1;
   min-height: 0;
   width: 100%;
+}
+
+/* The canvas fills the window, so nothing is cut off when the camera moves. The room itself stays
+   inside #stage. */
+#board {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   touch-action: none;
+}
+
+header,
+#status,
+footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Words that float over the room. They follow a point; stage.js moves them. */
+
+.label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+  font-weight: 800;
+}
+
+.label span {
+  display: block;
+  transition: opacity 0.2s, transform 0.2s;
+  animation: pop 0.3s cubic-bezier(0.3, 1.9, 0.5, 1);
+}
+
+.label.going span {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+.bubble span {
+  margin-bottom: 9px;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 17px;
+}
+
+.bubble::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% + var(--tail, 0px) - 8px);
+  border: 8px solid transparent;
+  border-top-color: var(--paper);
+  border-bottom: 0;
+}
+
+.you span {
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: var(--ink);
+  font-size: 14px;
+}
+
+@keyframes pop {
+  from { transform: scale(0.2); }
+}
+
+/* A rewind looks like an old tape. */
+
+#stage::after {
+  content: "◀◀";
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(transparent 0 5px, rgba(255, 255, 255, 0.09) 5px 8px),
+    rgba(80, 60, 200, 0.2);
+  font-size: min(18vw, 130px);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.rewinding #stage::after {
+  opacity: 0.9;
+  animation: tape 0.25s linear infinite;
+}
+
+@keyframes tape {
+  to { background-position-y: 16px, 0; }
+}
+
+/* Stars */
+
+#stars {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  font-size: 38px;
+  line-height: 1;
+}
+
+#stars i {
+  color: rgba(255, 255, 255, 0.17);
+  font-style: normal;
+}
+
+#stars .on {
+  color: var(--duck);
+  text-shadow: 0 3px 0 #b97f06;
+  animation: land 0.45s cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
+}
+
+@keyframes land {
+  from { transform: scale(2.6) rotate(-40deg); opacity: 0; }
+}
+
+#rooms button {
+  position: relative;
+}
+
+#rooms button::after {
+  content: attr(data-stars);
+  position: absolute;
+  inset: auto -4px -9px;
+  color: var(--duck);
+  font-size: 10px;
+  line-height: 1;
+  text-shadow: 0 1px 2px #000;
 }
 
 /* The controls and the card share one place, so the room never jumps. */
@@ -222,7 +356,7 @@ footer {
   display: grid;
   justify-items: center;
   align-items: center;
-  min-height: 136px;
+  min-height: 176px;
   padding-top: 10px;
 }
 
@@ -302,6 +436,11 @@ kbd {
 
 #card h2 {
   font-size: 28px;
+}
+
+#card #stars {
+  margin: 0 0 4px;
+  font-size: 36px;
 }
 
 #card p {
@@ -467,6 +606,12 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .rewinding #stage::after,
+  .label span,
+  #stars .on {
+    animation: none;
+  }
+
   .pulse {
     animation: none;
     box-shadow: 0 0 0 5px rgba(255, 250, 240, 0.7);
